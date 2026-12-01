@@ -200,6 +200,7 @@ static void spdif_output_task(void *parameter) {
             portEXIT_CRITICAL(&spdif_queue_mux);
             if (ftpPaused) ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
         } while (ftpPaused);
+        if (!spdif_enabled) continue;
 
         spdif_ptr = spdif_buf;
         while (spdif_ptr < &spdif_buf[SPDIF_BUF_ARRAY_SIZE]) {
