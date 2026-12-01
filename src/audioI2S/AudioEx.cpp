@@ -98,14 +98,15 @@ void AudioEx::setOutput(bool spdif) {
     spdif_clear_queue();
 
     if (enable) {
+        s_spdifClockRate = spdifClockForRate(getSampleRate());
         if (!s_spdifInitialized) {
             spdif_init(44100);
             s_spdifInitialized = true;
+            spdif_set_sample_rate(s_spdifClockRate);
         } else {
+            spdif_set_sample_rate(s_spdifClockRate);
             spdif_set_enabled(true);
         }
-        s_spdifClockRate = spdifClockForRate(getSampleRate());
-        spdif_set_sample_rate(s_spdifClockRate);
     } else if (s_spdifInitialized) {
         spdif_set_enabled(false);
         // Restore the I2S1 GPIO matrix if SPDIF previously used the same DATA pin.
