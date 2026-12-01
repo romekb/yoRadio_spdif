@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdlib>
+#include <cstring>
 
 extern void audio_info(const char*) __attribute__((weak));
 extern void audio_id3data(const char*) __attribute__((weak));
