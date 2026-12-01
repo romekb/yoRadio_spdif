@@ -5,6 +5,7 @@
 #include "player.h"
 #include "network.h"
 #include "telnet.h"
+#include "cpu_stats.h"
 //#include "esp_heap_caps.h"
 
 Telnet telnet;
@@ -212,6 +213,18 @@ void Telnet::printHeapFragmentationInfo(uint8_t id){
 }
 void Telnet::on_input(const char* str, uint8_t clientId) {
   if (strlen(str) == 0) return;
+  if (strcmp(str, "cpu") == 0 || strcmp(str, "sys.cpu") == 0) {
+    int load0 = cpuStatsGetLoad(0);
+    if (load0 >= 0) printf(clientId, "CPU CORE 0: %d%%\n", load0);
+    else printf(clientId, "CPU CORE 0: sampling\n");
+    if (cpuStatsCoreCount() > 1) {
+      int load1 = cpuStatsGetLoad(1);
+      if (load1 >= 0) printf(clientId, "CPU CORE 1: %d%%\n", load1);
+      else printf(clientId, "CPU CORE 1: sampling\n");
+    }
+    printf(clientId, "> ");
+    return;
+  }
   if(network.status == CONNECTED){
     if (strcmp(str, "cli.prev") == 0 || strcmp(str, "prev") == 0) {
       player.prev();
