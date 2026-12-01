@@ -33,6 +33,7 @@ static volatile uint16_t spdif_write_index = 0;
 static volatile uint16_t spdif_read_index = 0;
 static portMUX_TYPE spdif_queue_mux = portMUX_INITIALIZER_UNLOCKED;
 static TaskHandle_t spdif_task_handle = nullptr;
+static SemaphoreHandle_t spdif_idle_sem = nullptr;
 static volatile uint32_t spdif_pending_rate = 0;
 static volatile bool spdif_ftp_paused = false;
 static volatile bool spdif_enabled = false;
@@ -133,6 +134,12 @@ void spdif_init(int rate)
     spdif_ptr = spdif_buf;
     spdif_enabled = true;
 
+    if (!spdif_idle_sem) spdif_idle_sem = xSemaphoreCreateBinary();
+    if (!spdif_idle_sem) {
+        log_e("SPDIF idle semaphore creation failed");
+        return;
+    }
+
     if (!spdif_task_handle) {
         BaseType_t taskCreated = xTaskCreate(
             spdif_output_task, "SPDIF_OUT", 4096, nullptr, 2, &spdif_task_handle);
@@ -187,21 +194,19 @@ static void spdif_output_task(void *parameter) {
     int16_t sample[2];
 
     for (;;) {
-        // The SPDIF task is dormant while the I2S DAC is selected.
-        if (!spdif_enabled) {
+        // Suspend at a DMA boundary while the I2S DAC is selected or FTP is active.
+        bool enabled;
+        bool ftpPaused;
+        portENTER_CRITICAL(&spdif_queue_mux);
+        enabled = spdif_enabled;
+        ftpPaused = spdif_ftp_paused;
+        portEXIT_CRITICAL(&spdif_queue_mux);
+
+        if (!enabled || ftpPaused) {
+            if (!enabled && spdif_idle_sem) xSemaphoreGive(spdif_idle_sem);
             ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
             continue;
         }
-
-        // Pause at an I2S buffer boundary while FTP is active.
-        bool ftpPaused;
-        do {
-            portENTER_CRITICAL(&spdif_queue_mux);
-            ftpPaused = spdif_ftp_paused;
-            portEXIT_CRITICAL(&spdif_queue_mux);
-            if (ftpPaused) ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
-        } while (ftpPaused);
-        if (!spdif_enabled) continue;
 
         spdif_ptr = spdif_buf;
         while (spdif_ptr < &spdif_buf[SPDIF_BUF_ARRAY_SIZE]) {
@@ -254,10 +259,19 @@ void spdif_set_enabled(bool active) {
     spdif_enabled = active;
     if (!active) spdif_read_index = spdif_write_index;
     portEXIT_CRITICAL(&spdif_queue_mux);
+
     if (active) {
         esp_err_t pinErr = i2s_set_pin((i2s_port_t)I2S_NUM, &spdif_pin_config);
         if (pinErr != ESP_OK) log_e("SPDIF pin remap failed: %d", pinErr);
-        if (spdif_task_handle) xTaskNotifyGive(spdif_task_handle);
+    }
+
+    if (spdif_task_handle) {
+        xTaskNotifyGive(spdif_task_handle);
+        if (!active && spdif_idle_sem) {
+            if (xSemaphoreTake(spdif_idle_sem, pdMS_TO_TICKS(250)) != pdTRUE) {
+                log_e("Timed out waiting for SPDIF DMA to stop");
+            }
+        }
     }
 }
 
