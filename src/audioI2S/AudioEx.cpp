@@ -8,6 +8,7 @@
 #include <atomic>
 #include <cstdlib>
 #include <cstring>
+#include <strings.h>
 
 extern void audio_info(const char*) __attribute__((weak));
 extern void audio_id3data(const char*) __attribute__((weak));
@@ -51,6 +52,9 @@ void audioInfoAdapter(Audio::msg_t m) {
             if (strncmp(value, "Artist: ", 8) == 0 && audio_id3artist) audio_id3artist(value + 8);
             else if (strncmp(value, "Album: ", 7) == 0 && audio_id3album) audio_id3album(value + 7);
             else if (strncmp(value, "Title: ", 7) == 0 && audio_id3title) audio_id3title(value + 7);
+            else if (strncasecmp(value, "ARTIST=", 7) == 0 && audio_id3artist) audio_id3artist(value + 7);
+            else if (strncasecmp(value, "ALBUM=", 6) == 0 && audio_id3album) audio_id3album(value + 6);
+            else if (strncasecmp(value, "TITLE=", 6) == 0 && audio_id3title) audio_id3title(value + 6);
             if (audio_id3data) audio_id3data(value);
             break;
         case Audio::evt_bitrate:
