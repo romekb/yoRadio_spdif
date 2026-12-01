@@ -1902,6 +1902,22 @@ int32_t AACSetRawBlockParams(int32_t copyLast, int32_t nChans, int32_t sampRateC
  *                successfully decoded, so if ERR_AAC_INDATA_UNDERFLOW is returned
  *                just call AACDecode again with more data in inbuf
  **********************************************************************************************************************/
+#ifdef AAC_ENABLE_SBR
+/* Convert retained 32-bit IMDCT samples to interleaved PCM when no SBR
+ * extension follows the corresponding channel element.
+ */
+static void AACCopySBRWorkToPCM(int32_t chBase, int32_t chCount, int16_t *outbuf)
+{
+    int32_t ch, i;
+    for (ch = 0; ch < chCount; ch++) {
+        int16_t *out = outbuf + chBase + ch;
+        int32_t *in = m_PSInfoBase->sbrWorkBuf[ch];
+        for (i = 0; i < AAC_MAX_NSAMPS; i++, out += m_AACDecInfo->nChans)
+            *out = CLIPTOSHORT((in[i] + (1 << (FBITS_OUT_IMDCT-1))) >> FBITS_OUT_IMDCT);
+    }
+}
+#endif
+
 int32_t AACDecode(uint8_t *inbuf, int32_t *bytesLeft, int16_t *outbuf)
 {
     int32_t err, offset, bitOffset, bitsAvail;
@@ -1910,6 +1926,7 @@ int32_t AACDecode(uint8_t *inbuf, int32_t *bytesLeft, int16_t *outbuf)
 
 #ifdef AAC_ENABLE_SBR
     int32_t baseChanSBR, elementChansSBR;
+    int32_t pendingBaseChan, pendingChans;
 #endif
 
     /* make local copies (see "Notes" above) */
@@ -1974,6 +1991,8 @@ int32_t AACDecode(uint8_t *inbuf, int32_t *bytesLeft, int16_t *outbuf)
 
 #ifdef AAC_ENABLE_SBR
     baseChanSBR = 0;
+    pendingBaseChan = 0;
+    pendingChans = 0;
 #endif
 
     do {
@@ -1982,6 +2001,19 @@ int32_t AACDecode(uint8_t *inbuf, int32_t *bytesLeft, int16_t *outbuf)
         err = DecodeNextElement(&inptr, &bitOffset, &bitsAvail);
         if (err)
             return err;
+
+#ifdef AAC_ENABLE_SBR
+        /* The next element tells us whether the previous channel element has
+         * SBR data. Keep the 16-bit conversion out of the SBR decode path.
+         */
+        if (pendingChans > 0) {
+            if (!(m_AACDecInfo->currBlockID == AAC_ID_FIL &&
+                  (m_AACDecInfo->fillExtType == EXT_SBR_DATA ||
+                   m_AACDecInfo->fillExtType == EXT_SBR_DATA_CRC)))
+                AACCopySBRWorkToPCM(pendingBaseChan, pendingChans, outbuf);
+            pendingChans = 0;
+        }
+#endif
 
         elementChans = elementNumChans[m_AACDecInfo->currBlockID];
         if (baseChan + elementChans > AAC_MAX_NCHANS)
@@ -2025,6 +2057,15 @@ int32_t AACDecode(uint8_t *inbuf, int32_t *bytesLeft, int16_t *outbuf)
         }
 
 #ifdef AAC_ENABLE_SBR
+        if (m_AACDecInfo->currBlockID == AAC_ID_SCE ||
+            m_AACDecInfo->currBlockID == AAC_ID_CPE) {
+            pendingBaseChan = baseChan;
+            pendingChans = elementChans;
+        } else if (m_AACDecInfo->currBlockID == AAC_ID_LFE && !m_AACDecInfo->sbrEnabled) {
+            /* LFE is upsampled in the same element, so it has no following FIL. */
+            AACCopySBRWorkToPCM(baseChan, elementChans, outbuf);
+        }
+
         if (m_AACDecInfo->sbrEnabled && (m_AACDecInfo->currBlockID == AAC_ID_FIL ||
                                          m_AACDecInfo->currBlockID == AAC_ID_LFE)) {
             if (m_AACDecInfo->currBlockID == AAC_ID_LFE)
@@ -4033,11 +4074,9 @@ int32_t IMDCT(int32_t ch, int32_t chOut, int16_t *outbuf)
         DecWindowOverlapLongStopNoClip(m_PSInfoBase->coef[ch], m_PSInfoBase->overlap[chOut],
                                        m_PSInfoBase->sbrWorkBuf[ch], icsInfo->winShape, m_PSInfoBase->prevWinShape[chOut]);
 
-    /* Convert the retained 32-bit mono frame to interleaved 16-bit PCM. */
-    for (i = 0; i < AAC_MAX_NSAMPS; i++)
-        outbuf[i * m_AACDecInfo->nChans] =
-            CLIPTOSHORT((m_PSInfoBase->sbrWorkBuf[ch][i] + (1 << (FBITS_OUT_IMDCT-1))) >> FBITS_OUT_IMDCT);
-
+    /* PCM conversion is deferred until the following FIL element tells us
+     * whether SBR will replace this frame with upsampled output.
+     */
     m_AACDecInfo->rawSampleBuf[ch] = m_PSInfoBase->sbrWorkBuf[ch];
     m_AACDecInfo->rawSampleBytes = sizeof(int32_t);
     m_AACDecInfo->rawSampleFBits = FBITS_OUT_IMDCT;
