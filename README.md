@@ -7,10 +7,11 @@ https://www.youtube.com/watch?v=0B93uhm7WAI<br>https://www.youtube.com/watch?v=u
 
 Nowa wersja oparta na pliku yoRadio_ESP32-S3_N16R8_ILI9488_v0.9.720_V-Tom_v04.2.zip. 
 Działa z wyświetlaczem ST7789 320x240 i 272x76, ILI9341** 320x240, oraz 480x320 ILI9488**, ST7796**, AXS15231B i NV3041A (Guition), LCD ST7920 oraz oled SSD1306/SH1106.
-Obsługiwany jest standardowy układ ESP32 WROVER (lub WROOM + zewnętrzna pamięć PSRAM) lub ESP32-S3. PSRAM wymagany.<br>
+Obsługiwany jest standardowy układ ESP32 WROVER (lub WROOM + zewnętrzna pamięć PSRAM) lub ESP32-S3. PSRAM wymagany. Zalecana wersja paczki ESP32 dla Arduino to 3.0.7.<br>
 ** nie testowałem tych modeli TFT ale powinny działać.
 
 Co nowego lub się zmieniło:
+- Poprawiono i ulepszono driver wyświetlacza AXS15231B (GUITION JC3248W535). Zmniejszone obciążenie procesora przez obsługę tego wyświetlacza.
 - Ulepszono obsługę SPDIF. Teraz stream SPDIF nie jest przerywany przy zmianie utworu lub przerwach w dekodowaniu. Wysyłana jest "cisza" poprawnie zakodowana w BMC.
 - Poprawa stabilności serwera WWW.
 - Dodano serwer FTP do przesyłania plików do/z karty SD. Szczegółowy opis poniżej.
@@ -77,9 +78,10 @@ This is modified version of yoRadio (eRadio) project from: https://github.com/e2
 
 New version based on yoRadio_ESP32-S3_N16R8_ILI9488_v0.9.720_V-Tom_v04.2.zip.
 Tested with ST7789 320x240 and 272x76 displays, AXS15231B and NV3041A 480x320 from Guition modules, ST7920 LCD and oled's SSD1306/SH1106. Should work on ILI9341, ILI9488, ST7796 displays too.
-Standard ESP32 WROVER (or WROOM + External PSRAM) or ESP32-S3 is supported. PSRAM is required especially for AXS15231B display.
+Standard ESP32 WROVER (or WROOM + External PSRAM) or ESP32-S3 is supported. PSRAM is required especially for AXS15231B display. The recommended version of the ESP32 package for Arduino is 3.0.7.
 
 What's new or changed:
+- The AXS15231B (GUITION JC3248W535) display driver has been fixed and improved. CPU load resulting from the operation of this display has been reduced.
 - Improved SPDIF handling. The SPDIF stream is no longer interrupted when changing tracks or during pauses in decoding; instead, "silence" encoded in the BMC format is transmitted.
 - Improved web server stability.
 - Added an FTP server for transferring files to/from the SD card. See the detailed description below.
