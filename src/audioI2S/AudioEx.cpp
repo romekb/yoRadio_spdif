@@ -22,6 +22,8 @@ extern void audio_eof_stream(const char*) __attribute__((weak));
 extern void audio_lasthost(const char*) __attribute__((weak));
 extern void audio_icyurl(const char*) __attribute__((weak));
 extern void audio_icydescription(const char*) __attribute__((weak));
+extern void audio_beginSDread() __attribute__((weak));
+extern void audio_progress(uint32_t, uint32_t) __attribute__((weak));
 
 extern Player player;
 
@@ -118,8 +120,13 @@ void AudioEx::setDefaults() {
 bool AudioEx::connecttoFS(fs::FS& fs, const char* path, uint32_t resumeFilePos) {
     m_pendingFilePos = resumeFilePos;
     bool ok = Audio::connecttoFS(fs, path);
-    if (!ok) m_pendingFilePos = 0;
-    return ok;
+    if (!ok) {
+        m_pendingFilePos = 0;
+        return false;
+    }
+    if (audio_beginSDread) audio_beginSDread();
+    if (audio_progress) audio_progress(0, getFileSize());
+    return true;
 }
 
 void AudioEx::loop() {
