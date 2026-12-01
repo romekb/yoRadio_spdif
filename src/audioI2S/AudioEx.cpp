@@ -159,9 +159,6 @@ void AudioEx::loop() {
         display.putRequest(DBITRATE);
     }
 
-    if (m_pendingFilePos && isRunning() && getBitRate()) {
-        if (setAudioFilePosition(m_pendingFilePos)) m_pendingFilePos = 0;
-    }
 }
 
 uint32_t AudioEx::getFilePos() {
