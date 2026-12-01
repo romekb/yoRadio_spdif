@@ -22,7 +22,7 @@ void CommandHandler::_SwitchSPDIF() {
   display.putRequest(NEWMODE, INFO);
   player.loop();
   delay(500); 
-  player.init(); 
+  player.setOutput(config.store.dbgtouch); 
   delay(50); 
   if(playing == PLAYING) player.sendCommand({PR_PLAY, config.lastStation()});
   else display.putRequest(NEWMODE, PLAYER);
