@@ -127,7 +127,7 @@ void Config::_setupVersion(){
       saveValue(&store.screensaverPlayingBlank, false);
       break;
     case 4:
-      saveValue(&store.abuff, (uint16_t)(VS1053_CS==255?7:10));
+      saveValue(&store.abuff, (uint16_t)7);
       saveValue(&store.telnet, true);
       saveValue(&store.watchdog, true);
       saveValue(&store.nameday, true);                     // Módosítás új sor "nameday"
@@ -496,7 +496,7 @@ void Config::resetSystem(const char *val, uint8_t clientId){
     saveValue(&store.audioinfo, false, false);
     saveValue(&store.vumeter, false, false);
     saveValue(&store.softapdelay, (uint8_t)0, false);
-    saveValue(&store.abuff, (uint16_t)(VS1053_CS==255?7:10), false);
+    saveValue(&store.abuff, (uint16_t)7, false);
     saveValue(&store.telnet, true);
     saveValue(&store.watchdog, true);
     saveValue(&store.nameday, true);                                                 // Módosítás "nameday"
@@ -617,7 +617,7 @@ void Config::setDefaults() {
   store.enc2pullup = false;
   store.enc2half = false;
   store.forcemono = false;
-  store.i2sinternal = false;
+  store._reservedAudioOutput = false;
   store.rotate90 = false;
   store.screensaverEnabled = false;
   store.screensaverTimeout = 20;
@@ -627,7 +627,7 @@ void Config::setDefaults() {
   store.screensaverPlayingEnabled = false;
   store.screensaverPlayingTimeout = 5;
   store.screensaverPlayingBlank = false;
-  store.abuff = VS1053_CS==255?7:10;
+  store.abuff = 7;
   store.telnet = true;
   store.nameday = true;           // Módosítás "nameday" kezdő érték.
   store.watchdog = true;
@@ -1081,11 +1081,7 @@ void Config::bootInfo() {
   }
   BOOTLOG("chip:\t\tmodel: %s | rev: %d | id: %lu | cores: %d | psram: %lu", ESP.getChipModel(), ESP.getChipRevision(), chipId, ESP.getChipCores(), ESP.getPsramSize());
   BOOTLOG("display:\t%d", DSP_MODEL);
-  if(VS1053_CS==255) {
-    BOOTLOG("audio:\t\t%s (%d, %d, %d)", "I2S", I2S_DOUT, I2S_BCLK, I2S_LRC);
-  }else{
-    BOOTLOG("audio:\t\t%s (%d, %d, %d, %d, %s)", "VS1053", VS1053_CS, VS1053_DCS, VS1053_DREQ, VS1053_RST, VS_HSPI?"true":"false");
-  }
+  BOOTLOG("audio:\t\t%s (%d, %d, %d)", "I2S / SPDIF", I2S_DOUT, I2S_BCLK, I2S_LRC);
   BOOTLOG("audioinfo:\t%s", store.audioinfo?"true":"false");
   BOOTLOG("smartstart:\t%d", store.smartstart);
   BOOTLOG("vumeter:\t%s", store.vumeter?"true":"false");
