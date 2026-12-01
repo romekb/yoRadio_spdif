@@ -1,0 +1,182 @@
+#include "AudioEx.h"
+#include "spdif.h"
+#include "../core/options.h"
+#include "../core/config.h"
+#include "../core/player.h"
+#include <algorithm>
+#include <atomic>
+#include <cstdlib>
+
+extern void audio_info(const char*) __attribute__((weak));
+extern void audio_id3data(const char*) __attribute__((weak));
+extern void audio_bitrate(const char*) __attribute__((weak));
+extern void audio_showstation(const char*) __attribute__((weak));
+extern void audio_showstreamtitle(const char*) __attribute__((weak));
+extern void audio_eof_mp3(const char*) __attribute__((weak));
+extern void audio_eof_stream(const char*) __attribute__((weak));
+extern void audio_lasthost(const char*) __attribute__((weak));
+extern void audio_icyurl(const char*) __attribute__((weak));
+extern void audio_icydescription(const char*) __attribute__((weak));
+
+extern Player player;
+
+namespace {
+std::atomic<bool> s_spdifOutput{false};
+bool s_spdifInitialized = false;
+uint32_t s_spdifClockRate = 0;
+uint8_t s_vuLeft = 0;
+uint8_t s_vuRight = 0;
+
+uint32_t spdifClockForRate(uint32_t rate) {
+    if (!rate) rate = 44100;
+    while (rate < 32000) rate *= 2;
+    return rate * 2;
+}
+
+void audioInfoAdapter(Audio::msg_t m) {
+    const char* value = m.msg ? m.msg : "";
+    switch (m.e) {
+        case Audio::evt_info:
+        case Audio::evt_log:
+            if (audio_info) audio_info(value);
+            break;
+        case Audio::evt_id3data:
+            if (audio_id3data) audio_id3data(value);
+            break;
+        case Audio::evt_bitrate:
+            if (audio_bitrate) audio_bitrate(value);
+            break;
+        case Audio::evt_name:
+            if (audio_showstation) audio_showstation(value);
+            break;
+        case Audio::evt_streamtitle:
+            if (audio_showstreamtitle) audio_showstreamtitle(value);
+            break;
+        case Audio::evt_eof:
+            if (config.getMode() == PM_SDCARD) {
+                if (audio_eof_mp3) audio_eof_mp3(value);
+            } else {
+                if (audio_eof_stream) audio_eof_stream(value);
+            }
+            break;
+        case Audio::evt_lasthost:
+            if (audio_lasthost) audio_lasthost(value);
+            break;
+        case Audio::evt_icyurl:
+            if (audio_icyurl) audio_icyurl(value);
+            break;
+        case Audio::evt_icydescription:
+            if (audio_icydescription) audio_icydescription(value);
+            break;
+        default:
+            break;
+    }
+}
+} // namespace
+
+AudioEx::AudioEx() : Audio(I2S_NUM_1) {
+    Audio::audio_info_callback = audioInfoAdapter;
+}
+
+void AudioEx::setOutput(bool spdif) {
+    bool enable = spdif && (SPDIF_OUT != 255);
+    s_spdifOutput.store(enable, std::memory_order_release);
+    spdif_clear_queue();
+
+    if (enable) {
+        if (!s_spdifInitialized) {
+            spdif_init(44100);
+            s_spdifInitialized = true;
+        } else {
+            spdif_set_enabled(true);
+        }
+        s_spdifClockRate = spdifClockForRate(getSampleRate());
+        spdif_set_sample_rate(s_spdifClockRate);
+    } else if (s_spdifInitialized) {
+        spdif_set_enabled(false);
+    }
+}
+
+void AudioEx::setDefaults() {
+    m_pendingFilePos = 0;
+    stopSong();
+    spdif_clear_queue();
+}
+
+bool AudioEx::connecttoFS(fs::FS& fs, const char* path, uint32_t resumeFilePos) {
+    m_pendingFilePos = resumeFilePos;
+    bool ok = Audio::connecttoFS(fs, path);
+    if (!ok) m_pendingFilePos = 0;
+    return ok;
+}
+
+void AudioEx::loop() {
+    Audio::loop();
+    if (m_pendingFilePos && isRunning() && getBitRate()) {
+        if (setAudioFilePosition(m_pendingFilePos)) m_pendingFilePos = 0;
+    }
+}
+
+uint32_t AudioEx::getFilePos() {
+    // The old yoRadio API returned the read position before subtracting buffered bytes.
+    return getAudioFilePosition() + inBufferFilled();
+}
+
+bool AudioEx::setFilePos(uint32_t pos) {
+    return setAudioFilePosition(pos);
+}
+
+uint16_t AudioEx::get_VUlevel(uint16_t dimension) {
+    if (dimension > 255) dimension = 255;
+    if (!config.store.vumeter || config.vuThreshold == 0 || (s_vuLeft == 0 && s_vuRight == 0)) {
+        return (dimension << 8) | (dimension & 0xFF);
+    }
+    uint16_t left = std::min<uint16_t>(s_vuLeft, config.vuThreshold);
+    uint16_t right = std::min<uint16_t>(s_vuRight, config.vuThreshold);
+    uint8_t l = map(left, config.vuThreshold, 0, 0, dimension);
+    uint8_t r = map(right, config.vuThreshold, 0, 0, dimension);
+    return (static_cast<uint16_t>(l) << 8) | r;
+}
+
+// Called by audioI2S 4.0.1 after volume, balance and tone processing.
+void audio_process_i2s(int32_t* outBuff, int16_t validSamples, bool* continueI2S) {
+    if (!outBuff || validSamples <= 0) return;
+
+    int32_t peakLeft = 0;
+    int32_t peakRight = 0;
+    for (int32_t i = 0; i + 1 < validSamples; i += 2) {
+        int32_t left = outBuff[i] >> 16;
+        int32_t right = outBuff[i + 1] >> 16;
+        peakLeft = std::max(peakLeft, std::abs(left));
+        peakRight = std::max(peakRight, std::abs(right));
+    }
+    s_vuLeft = static_cast<uint8_t>(std::min<int32_t>(255, peakLeft >> 7));
+    s_vuRight = static_cast<uint8_t>(std::min<int32_t>(255, peakRight >> 7));
+
+    if (!s_spdifOutput.load(std::memory_order_acquire)) {
+        if (continueI2S) *continueI2S = true;
+        return;
+    }
+
+    if (continueI2S) *continueI2S = false;
+
+    uint32_t sourceRate = player.getSampleRate();
+    uint32_t clockRate = spdifClockForRate(sourceRate);
+    if (clockRate != s_spdifClockRate) {
+        s_spdifClockRate = clockRate;
+        spdif_set_sample_rate(clockRate);
+    }
+
+    int16_t sample[2];
+    for (int32_t i = 0; i + 1 < validSamples; i += 2) {
+        sample[0] = static_cast<int16_t>(outBuff[i] >> 16);
+        sample[1] = static_cast<int16_t>(outBuff[i + 1] >> 16);
+        bool ok = spdif_write(sample);
+        if (sourceRate < 32000 && ok) ok = spdif_write(sample);
+        if (sourceRate < 16000 && ok) {
+            ok = spdif_write(sample);
+            if (ok) ok = spdif_write(sample);
+        }
+        if (!ok) break;
+    }
+}
