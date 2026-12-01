@@ -27,13 +27,13 @@ void Player::init() {
   _hasError=false;
   playerQueue = xQueueCreate( 5, sizeof( playerRequestParams_t ) );
   setOutputPins(false);
-  setOutput(config.store.dbgtouch);   // I2S or SPDIF
   delay(50);
 #ifdef MQTT_ROOT_TOPIC
   memset(burl, 0, MQTT_BURL_SIZE);
 #endif
   if(MUTE_PIN!=255) pinMode(MUTE_PIN, OUTPUT);
   setPinout(I2S_BCLK, I2S_LRC, I2S_DOUT);
+  setOutput(config.store.dbgtouch);   // Select I2S DAC or SPDIF after pin setup.
   setBalance(config.store.balance);
   setTone(config.store.bass, config.store.middle, config.store.trebble);
   setVolume(0);
