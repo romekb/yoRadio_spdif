@@ -8,7 +8,7 @@
 #define AAC_ENABLE_MPEG4
 
 // Optional A/B switch: define AAC_DISABLE_SBR to compile without SBR support.
-// #define AAC_DISABLE_SBR
+#define AAC_DISABLE_SBR
 #if defined(CONFIG_IDF_TARGET_ESP32S3) && !defined(AAC_DISABLE_SBR)
     #define AAC_ENABLE_SBR  // needs additional 60KB DRAM
 #endif
