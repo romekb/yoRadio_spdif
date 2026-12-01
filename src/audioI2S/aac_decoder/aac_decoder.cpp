@@ -3537,7 +3537,6 @@ void DecodeSpectrumShort(int32_t ch)
     ASSERT(coef == m_PSInfoBase->coef[ch] + NSAMPS_LONG);
 }
 
-#ifndef AAC_ENABLE_SBR
 /***********************************************************************************************************************
  * Function:    DecWindowOverlap
  *
@@ -3971,8 +3970,6 @@ void DecWindowOverlapShort(int32_t *buf0, int32_t *over0, int16_t *pcm0, int32_t
         i -= 4;
     } while (i);
 }
-
-#endif  /* !AAC_ENABLE_SBR */
 
 /***********************************************************************************************************************
  * Function:    IMDCT
