@@ -6389,18 +6389,26 @@ bool Audio::i2s_config() {
 bool Audio::setPinout(uint8_t BCLK, uint8_t LRC, uint8_t DOUT, int8_t MCLK) {
 
     i2s_std_gpio_config_t gpio_cfg = {};
+    gpio_cfg.bclk = (gpio_num_t)BCLK;
+    gpio_cfg.din = (gpio_num_t)I2S_GPIO_UNUSED;
+    gpio_cfg.dout = (gpio_num_t)DOUT;
+    gpio_cfg.mclk = (gpio_num_t)MCLK;
+    gpio_cfg.ws = (gpio_num_t)LRC;
+
+    // Output switching may need to restore the I2S1 GPIO matrix after
+    // the legacy I2S0 SPDIF driver has used the same DATA pin.
+    if (m_f_I2S_init) {
+        I2Sstop();
+        if (i2s_channel_reconfig_std_gpio(m_i2s_tx_handle, &gpio_cfg) != ESP_OK) return false;
+        return I2Sstart() == ESP_OK;
+    }
+
     bool                  result = i2s_config();
     uint32_t              vu_delay_frames = 0;
 
     i2s_event_callbacks_t cbs = {};
     cbs.on_sent = i2s_tx_sent_callback;
     ESP_ERROR_CHECK(i2s_channel_register_event_callback(m_i2s_tx_handle, &cbs, this));
-
-    gpio_cfg.bclk = (gpio_num_t)BCLK;
-    gpio_cfg.din = (gpio_num_t)I2S_GPIO_UNUSED;
-    gpio_cfg.dout = (gpio_num_t)DOUT;
-    gpio_cfg.mclk = (gpio_num_t)MCLK;
-    gpio_cfg.ws = (gpio_num_t)LRC;
 
 #if (ESP_ARDUINO_VERSION_MAJOR < 3)
     AUDIO_LOG_ERROR("Arduino Version must be 3.0.0 or higher!");
