@@ -721,11 +721,11 @@ Audio::Audio(uint8_t i2sPort) {
     m_f_I2S_init = false;
     mutex_audioTask = xSemaphoreCreateMutex();
     mutex_audioTaskIsDecoding = xSemaphoreCreateMutex();
-    if (ESP_ARDUINO_VERSION_MAJOR < 4) {
-        clientsecure.setInsecure();
-    } else {
-        clientsecure.useBuiltinCACertBundle();
-    }
+#if ESP_ARDUINO_VERSION_MAJOR < 4
+    clientsecure.setInsecure();
+#else
+    clientsecure.useBuiltinCACertBundle();
+#endif
     m_i2s_items.i2s_num = i2sPort; // i2s port number
 
     i2s_event_callbacks_t cbs = {};
