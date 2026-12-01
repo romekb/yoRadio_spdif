@@ -100,9 +100,8 @@ void AudioEx::setOutput(bool spdif) {
     if (enable) {
         s_spdifClockRate = spdifClockForRate(getSampleRate());
         if (!s_spdifInitialized) {
-            spdif_init(44100);
+            spdif_init(s_spdifClockRate / 2);
             s_spdifInitialized = true;
-            spdif_set_sample_rate(s_spdifClockRate);
         } else {
             spdif_set_sample_rate(s_spdifClockRate);
             spdif_set_enabled(true);
