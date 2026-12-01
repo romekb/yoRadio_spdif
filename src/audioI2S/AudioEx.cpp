@@ -117,11 +117,13 @@ void AudioEx::setOutput(bool spdif) {
 
 void AudioEx::setDefaults() {
     m_pendingFilePos = 0;
+    eofHeader = false;
     stopSong();
     spdif_clear_queue();
 }
 
 bool AudioEx::connecttoFS(fs::FS& fs, const char* path, uint32_t resumeFilePos) {
+    eofHeader = false;
     m_pendingFilePos = resumeFilePos;
     bool ok = Audio::connecttoFS(fs, path);
     if (!ok) {
@@ -149,6 +151,8 @@ void AudioEx::loop() {
     if (m_pendingFilePos && isRunning() && getBitRate()) {
         if (setAudioFilePosition(m_pendingFilePos)) m_pendingFilePos = 0;
     }
+
+    if (getCodec() != 0 && getBitRate()) eofHeader = true;
 
     const int codec = getCodec();
     if (codec != lastCodec && codec != 0) {
