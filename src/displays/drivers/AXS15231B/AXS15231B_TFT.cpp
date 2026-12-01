@@ -55,52 +55,106 @@ static uint16_t *frameBuffer = NULL;
 static uint16_t *frameBuffer2 = NULL;
 static volatile bool cmdreq, inSleep;
 static uint32_t _buflen;
+static uint32_t _chunkCount;
+static uint32_t _dispWidth, _dispHeight;
+static uint16_t _tileCols, _tileRows;
+static uint8_t *dirtyTiles = NULL;
+static constexpr uint8_t DIRTY_TILE_SIZE = 16;
 SemaphoreHandle_t mutex_tft;
 spi_transaction_ext_t t;
-void tftSendChunk(uint8_t chunk);
+void tftSendChunk(uint32_t chunk);
+
+static inline void markDirty(int32_t x, int32_t y) {
+    if (!dirtyTiles || x < 0 || y < 0 || x >= (int32_t)_dispWidth || y >= (int32_t)_dispHeight) return;
+    uint32_t idx = (y / DIRTY_TILE_SIZE) * _tileCols + (x / DIRTY_TILE_SIZE);
+    __atomic_store_n(&dirtyTiles[idx], 1, __ATOMIC_RELAXED);
+}
+
+static void markDirtyRect(int32_t x, int32_t y, int32_t w, int32_t h) {
+    if (!dirtyTiles || w <= 0 || h <= 0) return;
+    int32_t x2 = x + w - 1, y2 = y + h - 1;
+    if (x < 0) x = 0;
+    if (y < 0) y = 0;
+    if (x2 >= (int32_t)_dispWidth) x2 = _dispWidth - 1;
+    if (y2 >= (int32_t)_dispHeight) y2 = _dispHeight - 1;
+    if (x > x2 || y > y2) return;
+    for (uint32_t ty = y / DIRTY_TILE_SIZE; ty <= (uint32_t)y2 / DIRTY_TILE_SIZE; ++ty)
+        for (uint32_t tx = x / DIRTY_TILE_SIZE; tx <= (uint32_t)x2 / DIRTY_TILE_SIZE; ++tx)
+            __atomic_store_n(&dirtyTiles[ty * _tileCols + tx], 1, __ATOMIC_RELAXED);
+}
+
+// Copy only tiles changed since the previous completed frame. Exchange-before-copy
+// ensures a concurrent drawing operation leaves the tile marked for the next pass.
+static void copyDirtyTiles(void) {
+    if (!dirtyTiles) return;
+    for (uint32_t ty = 0; ty < _tileRows; ++ty) {
+        uint32_t y = ty * DIRTY_TILE_SIZE;
+        uint32_t h = (_dispHeight - y < DIRTY_TILE_SIZE) ? _dispHeight - y : DIRTY_TILE_SIZE;
+        for (uint32_t tx = 0; tx < _tileCols; ++tx) {
+            uint32_t idx = ty * _tileCols + tx;
+            if (!__atomic_exchange_n(&dirtyTiles[idx], 0, __ATOMIC_ACQ_REL)) continue;
+            uint32_t x0 = tx * DIRTY_TILE_SIZE;
+            uint32_t x1 = (_dispWidth - x0 < DIRTY_TILE_SIZE) ? _dispWidth - x0 : DIRTY_TILE_SIZE;
+            for (uint32_t x = x0; x < x0 + x1; ++x) {
+                uint32_t addr = (_dispWidth - 1 - x) * _dispHeight + y;
+                memcpy(frameBuffer2 + addr, frameBuffer + addr, h * sizeof(uint16_t));
+            }
+        }
+    }
+}
 
 //=================================================================================
 
 AXS15231B_TFT::AXS15231B_TFT(int16_t w, int16_t h) : Adafruit_GFX(w, h) { 
     _dispHeight = h;  _dispWidth = w;
     _buflen = w*h;
+    ::_dispWidth = w; ::_dispHeight = h;
+    _tileCols = (w + DIRTY_TILE_SIZE - 1) / DIRTY_TILE_SIZE;
+    _tileRows = (h + DIRTY_TILE_SIZE - 1) / DIRTY_TILE_SIZE;
+    _chunkCount = (_buflen + SEND_BUF_SIZE - 1) / SEND_BUF_SIZE;
     frameBuffer = (uint16_t *)heap_caps_aligned_alloc(16, _buflen*2, MALLOC_CAP_SPIRAM);
     frameBuffer2 = (uint16_t *)heap_caps_aligned_alloc(16, _buflen*2, MALLOC_CAP_SPIRAM);
-    if(!frameBuffer || !frameBuffer2) {
-        Serial.println("##[AXS display driver]#: Out of PSRAM !");
+    dirtyTiles = (uint8_t *)heap_caps_calloc(_tileCols * _tileRows, sizeof(uint8_t),
+                                              MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    if(!frameBuffer || !frameBuffer2 || !dirtyTiles) {
+        Serial.println("##[AXS display driver]#: framebuffer allocation failed");
         ESP.restart();
     }
+    memset(frameBuffer, 0, _buflen * sizeof(uint16_t));
+    memset(frameBuffer2, 0, _buflen * sizeof(uint16_t));
 }
 
 AXS15231B_TFT::~AXS15231B_TFT(void) {
   if(frameBuffer) heap_caps_free(frameBuffer);
   if(frameBuffer2) heap_caps_free(frameBuffer2);
+  if(dirtyTiles) heap_caps_free(dirtyTiles);
   frameBuffer = NULL;
   frameBuffer2 = NULL;
+  dirtyTiles = NULL;
 }
 
 //=================================================================================
 
 static void AxsTask(void * pvParameters){
-  static uint8_t chunk;
+  uint32_t chunk = 0;
   spi_transaction_t *res;
 
   while(true) {
     if(mutex_tft && !inSleep && !cmdreq && xSemaphoreTake(mutex_tft, 10) == pdTRUE) {
         tftSendChunk(chunk);
-        while(spi_device_get_trans_result(spi, &res, 1) != ESP_OK) yield();
+        while(spi_device_get_trans_result(spi, &res, portMAX_DELAY) != ESP_OK) {}
         xSemaphoreGive(mutex_tft);
-        if(++chunk >= 12) { 
-            vTaskDelay(7); 
-            chunk = 0; 
-            memcpy(frameBuffer2, frameBuffer, _buflen*2); 
+        if(++chunk >= _chunkCount) {
+            chunk = 0;
+            vTaskDelay(7);
+            copyDirtyTiles();
         }
     } else {
         if(cmdreq || inSleep) chunk = 0;
         vTaskDelay(10);
     }
   }
-  vTaskDelete( NULL );
+  vTaskDelete(NULL);
 }
 
 void AXS15231B_TFT::begin(void) {
@@ -120,7 +174,7 @@ void AXS15231B_TFT::begin(void) {
         .sclk_io_num  = TFT_SCK,
         .data2_io_num = TFT_D2,
         .data3_io_num = TFT_D3,
-        .max_transfer_sz = (SEND_BUF_SIZE * 16) + 16,
+        .max_transfer_sz = (SEND_BUF_SIZE * sizeof(uint16_t)) + 16,
         .flags = SPICOMMON_BUSFLAG_MASTER | SPICOMMON_BUSFLAG_GPIO_PINS,
     };
     spi_device_interface_config_t devcfg = {
@@ -176,7 +230,11 @@ void AXS15231B_TFT::setAddrWindow(uint32_t x1, uint32_t y1, uint32_t lx, uint32_
 //---------------------------------------------------------------------------------
 void AXS15231B_TFT::drawPixel(int16_t x, int16_t y, uint16_t color) {
     uint32_t addr = (_dispWidth-1-x) * _dispHeight + y;
-    if(addr < _buflen) frameBuffer[addr] = __builtin_bswap16(color);
+    if(x < 0 || y < 0 || x >= (int16_t)_dispWidth || y >= (int16_t)_dispHeight) return;
+    if(addr < _buflen) {
+        frameBuffer[addr] = __builtin_bswap16(color);
+        markDirty(x, y);
+    }
 }
 //---------------------------------------------------------------------------------
 void AXS15231B_TFT::writePixels(uint16_t *data, uint32_t len) {
@@ -184,10 +242,14 @@ void AXS15231B_TFT::writePixels(uint16_t *data, uint32_t len) {
     uint16_t newX = _gy;
     uint16_t newY = _gx;
     if(len > _buflen) return;
+    uint32_t written = len;
     while(len--) {
-        frameBuffer[(_dispWidth-1-newY)*_dispHeight + newX] = __builtin_bswap16(*p++);
-        if(++newY >= _gx+_gw) { newY = _gx; if(++newX >= _gy+_gh) newX = _gy; }   
+        if(newY < _dispWidth && newX < _dispHeight)
+            frameBuffer[(_dispWidth-1-newY)*_dispHeight + newX] = __builtin_bswap16(*p);
+        ++p;
+        if(++newY >= _gx+_gw) { newY = _gx; if(++newX >= _gy+_gh) newX = _gy; }
     }
+    if(written) markDirtyRect(_gx, _gy, _gw, _gh);
 }
 //---------------------------------------------------------------------------------
 void AXS15231B_TFT::fillRect(int16_t xsta, int16_t ysta, int16_t w, int16_t h, uint16_t color) {
@@ -203,6 +265,7 @@ void AXS15231B_TFT::fillRect(int16_t xsta, int16_t ysta, int16_t w, int16_t h, u
         uint32_t xx = (xsta - i) * _dispHeight + ysta;
         for(int j=0; j<h; ++j) frameBuffer[xx + j] = color;
     }
+    markDirtyRect(_dispWidth - 1 - xsta - (w - 1), ysta, w, h);
 }
 //---------------------------------------------------------------------------------
 void AXS15231B_TFT::setInvert(bool invert) {
@@ -251,10 +314,12 @@ void AXS15231B_TFT::tftSendCmd(uint32_t cmd, uint8_t *dat, uint32_t len) {
     cmdreq = false;
 }
 //---------------------------------------------------------------------------------
-void tftSendChunk(uint8_t chunk)
+void tftSendChunk(uint32_t chunk)
 {
     esp_err_t ret;
-    uint16_t *p = (uint16_t *)frameBuffer2 + chunk*SEND_BUF_SIZE;
+    uint32_t offset = chunk * SEND_BUF_SIZE;
+    uint32_t pixels = (_buflen - offset < SEND_BUF_SIZE) ? _buflen - offset : SEND_BUF_SIZE;
+    uint16_t *p = frameBuffer2 + offset;
     if (chunk == 0) {
         TFT_CS_H;
         t.base.flags = SPI_TRANS_MODE_QIO;
@@ -269,7 +334,7 @@ void tftSendChunk(uint8_t chunk)
         t.dummy_bits   = 0;
     }
     t.base.tx_buffer = p;
-    t.base.length = SEND_BUF_SIZE * 16;    // in bits
+    t.base.length = pixels * 16;    // in bits
     ret = spi_device_queue_trans(spi, (spi_transaction_t *)&t, 5);    // DMA write
     ESP_ERROR_CHECK(ret);
 }
