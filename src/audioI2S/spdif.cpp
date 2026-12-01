@@ -269,7 +269,10 @@ void spdif_set_enabled(bool active) {
         xTaskNotifyGive(spdif_task_handle);
         if (!active && spdif_idle_sem) {
             if (xSemaphoreTake(spdif_idle_sem, pdMS_TO_TICKS(250)) != pdTRUE) {
-                log_e("Timed out waiting for SPDIF DMA to stop");
+                log_e("Timed out waiting for SPDIF task to pause");
+            } else {
+                esp_err_t txErr = i2s_wait_tx_done((i2s_port_t)I2S_NUM, pdMS_TO_TICKS(250));
+                if (txErr != ESP_OK) log_e("Timed out draining SPDIF DMA: %d", txErr);
             }
         }
     }
