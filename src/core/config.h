@@ -120,7 +120,7 @@ struct config_t
   bool      enc2pullup;
   bool      enc2half;
   bool      forcemono;
-  bool      i2sinternal;
+  bool      _reservedAudioOutput;
   bool      rotate90;
   bool      screensaverEnabled;
   uint16_t  screensaverTimeout;
@@ -314,7 +314,7 @@ class Config {
 };
 
 extern Config config;
-#if DSP_HSPI || TS_HSPI || VS_HSPI
+#if DSP_HSPI || TS_HSPI
 extern SPIClass  SPI2;
 #endif
 
