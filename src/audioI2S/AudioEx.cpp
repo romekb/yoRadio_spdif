@@ -32,8 +32,8 @@ namespace {
 std::atomic<bool> s_spdifOutput{false};
 bool s_spdifInitialized = false;
 uint32_t s_spdifClockRate = 0;
-uint8_t s_vuLeft = 0;
-uint8_t s_vuRight = 0;
+std::atomic<uint8_t> s_vuLeft{0};
+std::atomic<uint8_t> s_vuRight{0};
 
 uint32_t spdifClockForRate(uint32_t rate) {
     if (!rate) rate = 44100;
@@ -143,8 +143,8 @@ void AudioEx::loop() {
 
     Audio::loop();
     if (!isRunning()) {
-        s_vuLeft = 0;
-        s_vuRight = 0;
+        s_vuLeft.store(0, std::memory_order_relaxed);
+        s_vuRight.store(0, std::memory_order_relaxed);
     }
 
     // Header parsing can make the bitrate and data start available in this call.
@@ -184,11 +184,11 @@ bool AudioEx::setFilePos(uint32_t pos) {
 
 uint16_t AudioEx::get_VUlevel(uint16_t dimension) {
     if (dimension > 255) dimension = 255;
-    if (!config.store.vumeter || config.vuThreshold == 0 || (s_vuLeft == 0 && s_vuRight == 0)) {
+    if (!config.store.vumeter || config.vuThreshold == 0 || (s_vuLeft.load(std::memory_order_relaxed) == 0 && s_vuRight.load(std::memory_order_relaxed) == 0)) {
         return (dimension << 8) | (dimension & 0xFF);
     }
-    uint16_t left = std::min<uint16_t>(s_vuLeft, config.vuThreshold);
-    uint16_t right = std::min<uint16_t>(s_vuRight, config.vuThreshold);
+    uint16_t left = std::min<uint16_t>(s_vuLeft.load(std::memory_order_relaxed), config.vuThreshold);
+    uint16_t right = std::min<uint16_t>(s_vuRight.load(std::memory_order_relaxed), config.vuThreshold);
     uint8_t l = map(left, config.vuThreshold, 0, 0, dimension);
     uint8_t r = map(right, config.vuThreshold, 0, 0, dimension);
     return (static_cast<uint16_t>(l) << 8) | r;
@@ -206,8 +206,8 @@ void audio_process_i2s(int32_t* outBuff, int16_t validSamples, bool* continueI2S
         peakLeft = std::max(peakLeft, std::abs(left));
         peakRight = std::max(peakRight, std::abs(right));
     }
-    s_vuLeft = static_cast<uint8_t>(std::min<int32_t>(255, peakLeft >> 7));
-    s_vuRight = static_cast<uint8_t>(std::min<int32_t>(255, peakRight >> 7));
+    s_vuLeft.store(static_cast<uint8_t>(std::min<int32_t>(255, peakLeft >> 7)), std::memory_order_relaxed);
+    s_vuRight.store(static_cast<uint8_t>(std::min<int32_t>(255, peakRight >> 7)), std::memory_order_relaxed);
 
     if (!s_spdifOutput.load(std::memory_order_acquire)) {
         if (continueI2S) *continueI2S = true;
