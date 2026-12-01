@@ -4028,12 +4028,10 @@ void DecWindowOverlapShort(int32_t *buf0, int32_t *over0, int16_t *pcm0, int32_t
  *                does NOT clip to 16-bit PCM and does NOT interleave channels
  *              If AAC_ENABLE_SBR is NOT defined at compile time, then window + overlap
  *                does clip to 16-bit PCM and interleaves channels
- *              If SBR is enabled at compile time, but we don't know whether it is
- *                actually used for this frame (e.g. the first frame of a stream),
- *                we need to produce both clipped 16-bit PCM in outbuf AND
- *                unclipped 32-bit PCM in the SBR input buffer. In this case we make
- *                a separate pass over the 32-bit PCM to produce 16-bit PCM output.
- *                This inflicts a slight performance hit when decoding non-SBR files.
+ *              If SBR is enabled at compile time, retain unclipped 32-bit PCM
+ *                until the following FIL element indicates whether SBR is present.
+ *                Convert to 16-bit PCM only when no SBR data follows the channel
+ *                element, avoiding a redundant conversion on SBR frames.
  **********************************************************************************************************************/
 int32_t IMDCT(int32_t ch, int32_t chOut, int16_t *outbuf)
 {
@@ -4041,7 +4039,11 @@ int32_t IMDCT(int32_t ch, int32_t chOut, int16_t *outbuf)
     ICSInfo_t *icsInfo;
 
     icsInfo = (ch == 1 && m_PSInfoBase->commonWin == 1) ? &(m_PSInfoBase->icsInfo[0]) : &(m_PSInfoBase->icsInfo[ch]);
+#ifdef AAC_ENABLE_SBR
+    (void)outbuf;
+#else
     outbuf += chOut;
+#endif
 
     /* optimized type-IV DCT (operates inplace) */
     if (icsInfo->winSequence == 2) {
