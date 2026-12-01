@@ -3,6 +3,7 @@
 #include "../core/options.h"
 #include "../core/config.h"
 #include "../core/player.h"
+#include "../core/display.h"
 #include <algorithm>
 #include <atomic>
 #include <cstdlib>
@@ -111,7 +112,26 @@ bool AudioEx::connecttoFS(fs::FS& fs, const char* path, uint32_t resumeFilePos) 
 }
 
 void AudioEx::loop() {
+    static int lastCodec = -1;
     Audio::loop();
+
+    const int codec = getCodec();
+    if (codec != lastCodec && codec != 0) {
+        lastCodec = codec;
+        switch (codec) {
+            case 1: config.setBitrateFormat(BF_WAV); break;
+            case 2: config.setBitrateFormat(BF_MP3); break;
+            case 3:
+            case 4: config.setBitrateFormat(BF_AAC); break;
+            case 5: config.setBitrateFormat(BF_FLAC); break;
+            case 6: config.setBitrateFormat(BF_OPUS); break;
+            case 7: config.setBitrateFormat(BF_VORB); break;
+            case 8: config.setBitrateFormat(BF_OGG); break;
+            default: config.setBitrateFormat(BF_UNKNOWN); break;
+        }
+        display.putRequest(DBITRATE);
+    }
+
     if (m_pendingFilePos && isRunning() && getBitRate()) {
         if (setAudioFilePosition(m_pendingFilePos)) m_pendingFilePos = 0;
     }
