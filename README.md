@@ -58,6 +58,8 @@ Projekt korzysta z biblioteki audioI2S 4.0.1. Wymagany jest Arduino-ESP32 core 3
 
 Dla dekodowania FLAC i obsługi sieci należy zastosować przygotowane biblioteki binarne dla Arduino-ESP32 3.3.3, dobrane do konkretnego układu (ESP32 lub ESP32-S3): https://github.com/ArturNadolski/yoRadio-Fusion-MOD/tree/main/Audio_IDF_MOD
 
+Dla stabilnej obsługi kart SD przez SPI użyj również patcha „SD_library_path_Arduino_ESP_v3.3.3”: zastąp nim plik „sd_diskio.cpp” w „Arduino15/packages/esp32/hardware/esp32/3.3.3/libraries/SD/src/”. Patch dla core 3.0.7 w osobnym katalogu nie jest zamienny z wersją 3.3.3; szczegóły instalacji są w README tego patcha.
+
 W pliku „myoptions.h” należy zdefiniować pin wyjściowy SPDIF, np. „#define SPDIF_OUT xx”. Pin SPDIF może być współdzielony z linią DATA przetwornika I2S, ponieważ wyjścia są przełączane i nie pracują jednocześnie. Jeżeli SPDIF_OUT pozostanie niezdefiniowany lub będzie ustawiony na 255, obsługa SPDIF zostanie wyłączona.
 
 Sprzętoweo wyjście COAXIAL SPDIF jest proste. 
@@ -127,6 +129,8 @@ The audio output can be switched between the external I2S DAC and SPDIF from the
 The project uses audioI2S 4.0.1. Arduino-ESP32 core 3.3.3 (ESP-IDF 5.5.1) and PSRAM are required. Classic ESP32 boards need external PSRAM; PSRAM must also be enabled on ESP32-S3. Classic ESP32 is supported with the performance limitations documented by the library author.
 
 For FLAC decoding and network support, install the prepared binary libraries for Arduino-ESP32 3.3.3 matching the target chip (classic ESP32 or ESP32-S3): https://github.com/ArturNadolski/yoRadio-Fusion-MOD/tree/main/Audio_IDF_MOD
+
+For reliable SPI SD-card operation, also use the “SD_library_path_Arduino_ESP_v3.3.3” patch: replace “sd_diskio.cpp” in “Arduino15/packages/esp32/hardware/esp32/3.3.3/libraries/SD/src/”. The separate 3.0.7 patch is not interchangeable with the 3.3.3 source; see the patch README for installation.
 
 Define the SPDIF output pin in “myoptions.h”, for example “#define SPDIF_OUT xx”. The SPDIF pin may share the I2S DAC DATA pin because the outputs are switched and are never active simultaneously. If SPDIF_OUT is undefined or set to 255, SPDIF support is disabled.
 
