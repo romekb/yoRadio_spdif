@@ -6398,8 +6398,15 @@ bool Audio::setPinout(uint8_t BCLK, uint8_t LRC, uint8_t DOUT, int8_t MCLK) {
     // Output switching may need to restore the I2S1 GPIO matrix after
     // the legacy I2S0 SPDIF driver has used the same DATA pin.
     if (m_f_I2S_init) {
-        I2Sstop();
-        if (i2s_channel_reconfig_std_gpio(m_i2s_tx_handle, &gpio_cfg) != ESP_OK) return false;
+        // Do not call I2Sstop() here: it also releases the audio work buffers.
+        if (m_f_i2s_channel_enabled) {
+            if (i2s_channel_disable(m_i2s_tx_handle) != ESP_OK) return false;
+            m_f_i2s_channel_enabled = false;
+        }
+        if (i2s_channel_reconfig_std_gpio(m_i2s_tx_handle, &gpio_cfg) != ESP_OK) {
+            I2Sstart();
+            return false;
+        }
         return I2Sstart() == ESP_OK;
     }
 
