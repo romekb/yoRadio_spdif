@@ -6,6 +6,8 @@
 //              Audio handlers                 //
 //=============================================//
 
+void audio_bitrate(const char *info);
+
 void audio_info(const char *info) {
   if(player.lockOutput) return;
   if(config.store.audioinfo) telnet.printf("##AUDIO.INFO#: %s\n", info);
@@ -25,7 +27,7 @@ void audio_info(const char *info) {
   }
   char* ici; char b[20]={0};
   if ((ici = strstr(info, "BitRate: ")) != NULL) {
-    strlcpy(b, ici + 9, 50);
+    strlcpy(b, ici + 9, sizeof(b));
     audio_bitrate(b);
   }
 }
