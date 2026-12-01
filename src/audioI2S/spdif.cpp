@@ -24,6 +24,7 @@ using namespace std;
 
 static uint32_t spdif_buf[SPDIF_BUF_ARRAY_SIZE];
 static uint32_t *spdif_ptr;
+static i2s_pin_config_t spdif_pin_config;
 
 // PCM queue separates the decoder from the real-time SPDIF/I2S output task.
 #define SPDIF_QUEUE_SAMPLES 2048
@@ -94,7 +95,7 @@ void spdif_init(int rate)
         .use_apll = true,
 	    .tx_desc_auto_clear = true,
     };
-    i2s_pin_config_t pin_config = {
+    spdif_pin_config = {
         .bck_io_num = -1,
         .ws_io_num = -1,
         .data_out_num = SPDIF_OUT,
@@ -106,7 +107,7 @@ void spdif_init(int rate)
         log_e("SPDIF I2S driver install failed: %d", installErr);
         return;
     }
-    i2s_set_pin((i2s_port_t)I2S_NUM, &pin_config);
+    i2s_set_pin((i2s_port_t)I2S_NUM, &spdif_pin_config);
 #if (I2S_BCLK != 255)
     pinMode(I2S_BCLK, OUTPUT);
 #endif
@@ -253,7 +254,11 @@ void spdif_set_enabled(bool active) {
     spdif_enabled = active;
     if (!active) spdif_read_index = spdif_write_index;
     portEXIT_CRITICAL(&spdif_queue_mux);
-    if (active && spdif_task_handle) xTaskNotifyGive(spdif_task_handle);
+    if (active) {
+        esp_err_t pinErr = i2s_set_pin((i2s_port_t)I2S_NUM, &spdif_pin_config);
+        if (pinErr != ESP_OK) log_e("SPDIF pin remap failed: %d", pinErr);
+        if (spdif_task_handle) xTaskNotifyGive(spdif_task_handle);
+    }
 }
 
 // Change the I2S clock without racing the output task.
