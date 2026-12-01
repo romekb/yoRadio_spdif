@@ -34,6 +34,7 @@ static portMUX_TYPE spdif_queue_mux = portMUX_INITIALIZER_UNLOCKED;
 static TaskHandle_t spdif_task_handle = nullptr;
 static volatile uint32_t spdif_pending_rate = 0;
 static volatile bool spdif_ftp_paused = false;
+static volatile bool spdif_enabled = false;
 
 static void spdif_output_task(void *parameter);
 static void spdif_encode_sample(const int16_t smp[2]);
@@ -129,6 +130,7 @@ void spdif_init(int rate)
     spdif_write_index = 0;
     spdif_read_index = 0;
     spdif_ptr = spdif_buf;
+    spdif_enabled = true;
 
     if (!spdif_task_handle) {
         BaseType_t taskCreated = xTaskCreate(
@@ -184,6 +186,12 @@ static void spdif_output_task(void *parameter) {
     int16_t sample[2];
 
     for (;;) {
+        // The SPDIF task is dormant while the I2S DAC is selected.
+        if (!spdif_enabled) {
+            ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+            continue;
+        }
+
         // Pause at an I2S buffer boundary while FTP is active.
         bool ftpPaused;
         do {
@@ -238,6 +246,15 @@ static void spdif_output_task(void *parameter) {
     }
 }
 
+// Enable or suspend the transmitter at a DMA-buffer boundary.
+void spdif_set_enabled(bool active) {
+    portENTER_CRITICAL(&spdif_queue_mux);
+    spdif_enabled = active;
+    if (!active) spdif_read_index = spdif_write_index;
+    portEXIT_CRITICAL(&spdif_queue_mux);
+    if (active && spdif_task_handle) xTaskNotifyGive(spdif_task_handle);
+}
+
 // Change the I2S clock without racing the output task.
 void spdif_set_sample_rate(uint32_t rate) {
     // Do not wait for DMA here. The SPDIF task applies the new clock
@@ -290,6 +307,7 @@ bool spdif_write(int16_t smp[2]) {
  void spdif_init(int rate) {}
  bool spdif_write(int16_t smp[2]) {return true;}
  void spdif_set_sample_rate(uint32_t rate) {}
+ void spdif_set_enabled(bool active) {}
  void spdif_clear_queue() {}
  void spdif_set_ftp_mode(bool active) {}
 #endif
