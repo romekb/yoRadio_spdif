@@ -255,19 +255,39 @@ static void spdif_output_task(void *parameter) {
 
 // Enable or suspend the transmitter at a DMA-buffer boundary.
 void spdif_set_enabled(bool active) {
-    portENTER_CRITICAL(&spdif_queue_mux);
-    spdif_enabled = active;
-    if (!active) spdif_read_index = spdif_write_index;
-    portEXIT_CRITICAL(&spdif_queue_mux);
-
     if (active) {
+        // If the task is dormant, apply its queued clock change before waking it.
+        portENTER_CRITICAL(&spdif_queue_mux);
+        bool wasEnabled = spdif_enabled;
+        uint32_t pendingRate = 0;
+        if (!wasEnabled) {
+            pendingRate = spdif_pending_rate;
+            spdif_pending_rate = 0;
+        }
+        portEXIT_CRITICAL(&spdif_queue_mux);
+
+        if (!wasEnabled && pendingRate) {
+            esp_err_t rateErr = i2s_set_sample_rates((i2s_port_t)I2S_NUM, pendingRate);
+            if (rateErr != ESP_OK) log_e("SPDIF sample rate restore failed: %d", rateErr);
+        }
         esp_err_t pinErr = i2s_set_pin((i2s_port_t)I2S_NUM, &spdif_pin_config);
         if (pinErr != ESP_OK) log_e("SPDIF pin remap failed: %d", pinErr);
+
+        portENTER_CRITICAL(&spdif_queue_mux);
+        spdif_enabled = true;
+        portEXIT_CRITICAL(&spdif_queue_mux);
+        if (spdif_task_handle) xTaskNotifyGive(spdif_task_handle);
+        return;
     }
+
+    portENTER_CRITICAL(&spdif_queue_mux);
+    spdif_enabled = false;
+    spdif_read_index = spdif_write_index;
+    portEXIT_CRITICAL(&spdif_queue_mux);
 
     if (spdif_task_handle) {
         xTaskNotifyGive(spdif_task_handle);
-        if (!active && spdif_idle_sem) {
+        if (spdif_idle_sem) {
             if (xSemaphoreTake(spdif_idle_sem, pdMS_TO_TICKS(250)) != pdTRUE) {
                 log_e("Timed out waiting for SPDIF task to pause");
             } else {
