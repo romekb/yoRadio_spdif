@@ -52,14 +52,13 @@ Co nowego lub się zmieniło:
 - Dodano obsługę wyjścia SPDIF. Może to być wyjście koncentryczne (COAX) lub optyczne (OPTICAL).
 
 
-Wyjście SPDIF może działać zamiennie ze zwykłym przetwornikiem cyfrowo-analogowym I2S lub wewnętrznym przetwornikiem cyfrowo-analogowym. Nie można używać SPDIF wraz z VS1053. 
-Jedynym sposobem w tej sytuacji jest całkowite wyłączenie VS1053. 
-Aktualny typ wyjścia można przełączać („w locie”) za pomocą „Ustawień” w interfejsie WWW. 
-W tym celu używam przełącznika „Touch debug” na stronie ustawień. 
-W folderze „data” udostępniam zmodyfikowaną stronę ustawień ze zmienionym opisem przełącznika z „Touch debug” na „SPDIF output”. 
-W pliku „myoptions.h” należy dodać definicję pinu „#define SPDIF_OUT xx” dla zdefiniowania pinu wyjściowego SPDIF. 
-Ten pin można zdefiniować też jako ten sam pin, co pin DATA dla konwertera I2S. 
-Jeżli pozostanie niezdefiniowany lub ustawiony na 255, obsługa SPDIF zostanie wyłączona.
+Wyjście audio można przełączać między zewnętrznym przetwornikiem I2S a SPDIF z poziomu interfejsu WWW lub pilota IR. W danej chwili aktywne jest tylko jedno wyjście. W interfejsie WWW przełącznik „Touch debug” pełni funkcję wyboru wyjścia SPDIF; w folderze „data” znajduje się zmodyfikowana strona z opisem „SPDIF output”.
+
+Projekt korzysta z biblioteki audioI2S 4.0.1. Wymagany jest Arduino-ESP32 core 3.3.3 (ESP-IDF 5.5.1) oraz pamięć PSRAM. Dla klasycznego ESP32 wymagany jest zewnętrzny układ PSRAM; na ESP32-S3 również należy włączyć PSRAM. Klasyczny ESP32 jest obsługiwany z ograniczeniami wydajności opisanymi przez autora biblioteki.
+
+Dla dekodowania FLAC i obsługi sieci należy zastosować przygotowane biblioteki binarne dla Arduino-ESP32 3.3.3, dobrane do konkretnego układu (ESP32 lub ESP32-S3): https://github.com/ArturNadolski/yoRadio-Fusion-MOD/tree/main/Audio_IDF_MOD
+
+W pliku „myoptions.h” należy zdefiniować pin wyjściowy SPDIF, np. „#define SPDIF_OUT xx”. Pin SPDIF może być współdzielony z linią DATA przetwornika I2S, ponieważ wyjścia są przełączane i nie pracują jednocześnie. Jeżeli SPDIF_OUT pozostanie niezdefiniowany lub będzie ustawiony na 255, obsługa SPDIF zostanie wyłączona.
 
 Sprzętoweo wyjście COAXIAL SPDIF jest proste. 
 W przypadku COAX wystarczy wstawić rezystor szeregowy 470 omów między pinem zadeklarowanym jako SPDIF_OUT a gniazdem cinch, które jest wyjściem COAX. 
@@ -121,11 +120,13 @@ What's new or changed:
 - Added support for SPDIF output. This can be either COAX or OPTICAL.
 
 
-The SPDIF output can coexist with normal I2S DAC, or internal DAC. You can't use SPDIF with VS1053. Only way in this situation is completly disable VS1053.
-You can switch ("on the fly") current output type via "Settings" in WWW interface. For this I use the "Touch debug" switch. 
-In "data" folder I provide modified settings page with changed switch description from "Touch debug" to "SPDIF output".
-In "myoptions.h" file you must add "#define SPDIF_OUT xx" pin definition for spdif usage. This pin can be defined as the same pin as the DATA pin for an I2S converter.
-If left undefined or set to 255, SPDIF support is disabled.
+The audio output can be switched between the external I2S DAC and SPDIF from the WWW interface or the IR remote. Only one output is active at a time. In the WWW interface, the existing “Touch debug” switch selects SPDIF; the modified settings page in the “data” folder labels it “SPDIF output”.
+
+The project uses audioI2S 4.0.1. Arduino-ESP32 core 3.3.3 (ESP-IDF 5.5.1) and PSRAM are required. Classic ESP32 boards need external PSRAM; PSRAM must also be enabled on ESP32-S3. Classic ESP32 is supported with the performance limitations documented by the library author.
+
+For FLAC decoding and network support, install the prepared binary libraries for Arduino-ESP32 3.3.3 matching the target chip (classic ESP32 or ESP32-S3): https://github.com/ArturNadolski/yoRadio-Fusion-MOD/tree/main/Audio_IDF_MOD
+
+Define the SPDIF output pin in “myoptions.h”, for example “#define SPDIF_OUT xx”. The SPDIF pin may share the I2S DAC DATA pin because the outputs are switched and are never active simultaneously. If SPDIF_OUT is undefined or set to 255, SPDIF support is disabled.
 
 In hardware, the COAXIAL spdif output is simple. For COAX just put a 470 ohm series resistor between the pin declared as SPDIF_OUT and the cinch socket that is the COAX output.
 For optical output you can use TOSLINK transmitter like FCR684214T or TOTX173, or any other. In some cases, even a red LED with a 100 ohm series resistor is sufficient.
