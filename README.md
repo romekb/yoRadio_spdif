@@ -68,7 +68,9 @@ W niektórych przypadkach wystarczy nawet czerwona dioda LED z rezystorem szereg
 Załączam mój plik „myoptions.h” w celach referencyjnych dla CYD. Plik myoptions_32.h jest dla IPS ESP32 CYD (https://www.lcdwiki.com/3.2inch_ESP32-32E_Display), a myoptions_35.h dla Guition JC3248W535 <br>
 Używam płytki ESP32 CYD z dodanym układem pamięci PSRAM, przetwornikiem cyfrowo-analogowym PCM5102A i koncentrycznym wyjœciem SPDIF podłączonym do pinu Data przetwornika DAC.
 
-Testy przeprowadzono na radiach internetowych, korzystając ze strumieni AAC i MP3 oraz plików MP3 na karcie SD (testowano stacje MP3 o bitrate do 320 kbps i AAC o bitraate około 200 kbps, oraz OGG-FLAC, OGG-OPUS i OGG-VORBIS).
+Uwaga: poniższe wyniki testów dotyczą wcześniejszej wersji projektu. Integracja audioI2S 4.0.1 na gałęzi test wymaga jeszcze kompilacji i walidacji na sprzęcie.
+
+Testy wcześniejszej wersji przeprowadzono na radiach internetowych, korzystając ze strumieni AAC i MP3 oraz plików MP3 na karcie SD (MP3 do 320 kbps, AAC około 200 kbps, a także OGG-FLAC, OGG-OPUS i OGG-VORBIS).
 
 ------------------------------------------------------------------------------------------------------
 
@@ -134,7 +136,9 @@ For optical output you can use TOSLINK transmitter like FCR684214T or TOTX173, o
 I provide my "myoptions.h" file for reference for CYD. File myoptions_32.h is for IPS ESP32 CYD (https://www.lcdwiki.com/3.2inch_ESP32-32E_Display), and myoptions_35.h is for Guition JC3248W535 <br> 
 I use CYD module with additional PSRAM chip, PCM5102A DAC and coaxial spdif output connected to Data pin of DAC for common usage.
 
-Tested on internet radio provided AAC and MP3 streams, and on MP3 files on SD card (testing up to 320kbps MP3 stations and about 200kbps AAC and OGG-FLAC, OGG-OPUS & OGG-VORBIS).
+Note: the test results below refer to the previous project version. The audioI2S 4.0.1 integration on branch test still requires compilation and hardware validation.
+
+The previous version was tested with internet radio AAC and MP3 streams and MP3 files on SD card (MP3 up to 320 kbps, AAC around 200 kbps, and OGG-FLAC, OGG-OPUS and OGG-VORBIS).
 
 
 ## FTP access to the SD card / Dostęp FTP do karty SD
