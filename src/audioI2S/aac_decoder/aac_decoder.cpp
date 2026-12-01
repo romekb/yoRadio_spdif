@@ -1902,22 +1902,6 @@ int32_t AACSetRawBlockParams(int32_t copyLast, int32_t nChans, int32_t sampRateC
  *                successfully decoded, so if ERR_AAC_INDATA_UNDERFLOW is returned
  *                just call AACDecode again with more data in inbuf
  **********************************************************************************************************************/
-#ifdef AAC_ENABLE_SBR
-/* Convert retained 32-bit IMDCT samples to interleaved PCM when no SBR
- * extension follows the corresponding channel element.
- */
-static void AACCopySBRWorkToPCM(int32_t chBase, int32_t chCount, int16_t *outbuf)
-{
-    int32_t ch, i;
-    for (ch = 0; ch < chCount; ch++) {
-        int16_t *out = outbuf + chBase + ch;
-        int32_t *in = m_PSInfoBase->sbrWorkBuf[ch];
-        for (i = 0; i < AAC_MAX_NSAMPS; i++, out += m_AACDecInfo->nChans)
-            *out = CLIPTOSHORT((in[i] + (1 << (FBITS_OUT_IMDCT-1))) >> FBITS_OUT_IMDCT);
-    }
-}
-#endif
-
 int32_t AACDecode(uint8_t *inbuf, int32_t *bytesLeft, int16_t *outbuf)
 {
     int32_t err, offset, bitOffset, bitsAvail;
@@ -1926,7 +1910,6 @@ int32_t AACDecode(uint8_t *inbuf, int32_t *bytesLeft, int16_t *outbuf)
 
 #ifdef AAC_ENABLE_SBR
     int32_t baseChanSBR, elementChansSBR;
-    int32_t pendingBaseChan, pendingChans;
 #endif
 
     /* make local copies (see "Notes" above) */
@@ -1991,8 +1974,6 @@ int32_t AACDecode(uint8_t *inbuf, int32_t *bytesLeft, int16_t *outbuf)
 
 #ifdef AAC_ENABLE_SBR
     baseChanSBR = 0;
-    pendingBaseChan = 0;
-    pendingChans = 0;
 #endif
 
     do {
@@ -2001,19 +1982,6 @@ int32_t AACDecode(uint8_t *inbuf, int32_t *bytesLeft, int16_t *outbuf)
         err = DecodeNextElement(&inptr, &bitOffset, &bitsAvail);
         if (err)
             return err;
-
-#ifdef AAC_ENABLE_SBR
-        /* The next element tells us whether the previous channel element has
-         * SBR data. Keep the 16-bit conversion out of the SBR decode path.
-         */
-        if (pendingChans > 0) {
-            if (!(m_AACDecInfo->currBlockID == AAC_ID_FIL &&
-                  (m_AACDecInfo->fillExtType == EXT_SBR_DATA ||
-                   m_AACDecInfo->fillExtType == EXT_SBR_DATA_CRC)))
-                AACCopySBRWorkToPCM(pendingBaseChan, pendingChans, outbuf);
-            pendingChans = 0;
-        }
-#endif
 
         elementChans = elementNumChans[m_AACDecInfo->currBlockID];
         if (baseChan + elementChans > AAC_MAX_NCHANS)
@@ -2057,15 +2025,6 @@ int32_t AACDecode(uint8_t *inbuf, int32_t *bytesLeft, int16_t *outbuf)
         }
 
 #ifdef AAC_ENABLE_SBR
-        if (m_AACDecInfo->currBlockID == AAC_ID_SCE ||
-            m_AACDecInfo->currBlockID == AAC_ID_CPE) {
-            pendingBaseChan = baseChan;
-            pendingChans = elementChans;
-        } else if (m_AACDecInfo->currBlockID == AAC_ID_LFE && !m_AACDecInfo->sbrEnabled) {
-            /* LFE is upsampled in the same element, so it has no following FIL. */
-            AACCopySBRWorkToPCM(baseChan, elementChans, outbuf);
-        }
-
         if (m_AACDecInfo->sbrEnabled && (m_AACDecInfo->currBlockID == AAC_ID_FIL ||
                                          m_AACDecInfo->currBlockID == AAC_ID_LFE)) {
             if (m_AACDecInfo->currBlockID == AAC_ID_LFE)
@@ -3578,6 +3537,7 @@ void DecodeSpectrumShort(int32_t ch)
     ASSERT(coef == m_PSInfoBase->coef[ch] + NSAMPS_LONG);
 }
 
+#ifndef AAC_ENABLE_SBR
 /***********************************************************************************************************************
  * Function:    DecWindowOverlap
  *
@@ -4012,6 +3972,8 @@ void DecWindowOverlapShort(int32_t *buf0, int32_t *over0, int16_t *pcm0, int32_t
     } while (i);
 }
 
+#endif  /* !AAC_ENABLE_SBR */
+
 /***********************************************************************************************************************
  * Function:    IMDCT
  *
@@ -4028,10 +3990,12 @@ void DecWindowOverlapShort(int32_t *buf0, int32_t *over0, int16_t *pcm0, int32_t
  *                does NOT clip to 16-bit PCM and does NOT interleave channels
  *              If AAC_ENABLE_SBR is NOT defined at compile time, then window + overlap
  *                does clip to 16-bit PCM and interleaves channels
- *              If SBR is enabled at compile time, retain unclipped 32-bit PCM
- *                until the following FIL element indicates whether SBR is present.
- *                Convert to 16-bit PCM only when no SBR data follows the channel
- *                element, avoiding a redundant conversion on SBR frames.
+ *              If SBR is enabled at compile time, but we don't know whether it is
+ *                actually used for this frame (e.g. the first frame of a stream),
+ *                we need to produce both clipped 16-bit PCM in outbuf AND
+ *                unclipped 32-bit PCM in the SBR input buffer. In this case we make
+ *                a separate pass over the 32-bit PCM to produce 16-bit PCM output.
+ *                This inflicts a slight performance hit when decoding non-SBR files.
  **********************************************************************************************************************/
 int32_t IMDCT(int32_t ch, int32_t chOut, int16_t *outbuf)
 {
@@ -4039,11 +4003,7 @@ int32_t IMDCT(int32_t ch, int32_t chOut, int16_t *outbuf)
     ICSInfo_t *icsInfo;
 
     icsInfo = (ch == 1 && m_PSInfoBase->commonWin == 1) ? &(m_PSInfoBase->icsInfo[0]) : &(m_PSInfoBase->icsInfo[ch]);
-#ifdef AAC_ENABLE_SBR
-    (void)outbuf;
-#else
     outbuf += chOut;
-#endif
 
     /* optimized type-IV DCT (operates inplace) */
     if (icsInfo->winSequence == 2) {
@@ -4056,12 +4016,8 @@ int32_t IMDCT(int32_t ch, int32_t chOut, int16_t *outbuf)
     }
 
 #ifdef AAC_ENABLE_SBR
-    /*
-     * SBR is signalled by a FIL element which follows the channel element.
-     * Therefore sbrEnabled is not known yet when IMDCT is called.
-     * Always retain the unclipped 32-bit samples for a possible SBR decode,
-     * and also produce the ordinary 16-bit PCM fallback. If SBR is present,
-     * DecodeSBRData() will replace that fallback with the upsampled output.
+    /* window, overlap-add, don't clip to short (send to SBR decoder)
+     * store the decoded 32-bit samples in top half (second AAC_MAX_NSAMPS samples) of coef buffer
      */
     if (icsInfo->winSequence == 0)
         DecWindowOverlapNoClip(m_PSInfoBase->coef[ch], m_PSInfoBase->overlap[chOut],
@@ -4076,9 +4032,13 @@ int32_t IMDCT(int32_t ch, int32_t chOut, int16_t *outbuf)
         DecWindowOverlapLongStopNoClip(m_PSInfoBase->coef[ch], m_PSInfoBase->overlap[chOut],
                                        m_PSInfoBase->sbrWorkBuf[ch], icsInfo->winShape, m_PSInfoBase->prevWinShape[chOut]);
 
-    /* PCM conversion is deferred until the following FIL element tells us
-     * whether SBR will replace this frame with upsampled output.
-     */
+    if (!m_AACDecInfo->sbrEnabled) {
+        for (i = 0; i < AAC_MAX_NSAMPS; i++) {
+            *outbuf = CLIPTOSHORT((m_PSInfoBase->sbrWorkBuf[ch][i] + RND_VAL) >> FBITS_OUT_IMDCT);
+            outbuf += m_AACDecInfo->nChans;
+        }
+    }
+
     m_AACDecInfo->rawSampleBuf[ch] = m_PSInfoBase->sbrWorkBuf[ch];
     m_AACDecInfo->rawSampleBytes = sizeof(int32_t);
     m_AACDecInfo->rawSampleFBits = FBITS_OUT_IMDCT;
