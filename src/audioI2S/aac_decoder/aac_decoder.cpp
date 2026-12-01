@@ -4013,43 +4013,34 @@ int32_t IMDCT(int32_t ch, int32_t chOut, int16_t *outbuf)
     }
 
 #ifdef AAC_ENABLE_SBR
-    if (m_AACDecInfo->sbrEnabled) {
-        /* SBR active: retain 32-bit windowed samples for the SBR decoder. */
-        if (icsInfo->winSequence == 0)
-            DecWindowOverlapNoClip(m_PSInfoBase->coef[ch], m_PSInfoBase->overlap[chOut],
-                                   m_PSInfoBase->sbrWorkBuf[ch], icsInfo->winShape, m_PSInfoBase->prevWinShape[chOut]);
-        else if (icsInfo->winSequence == 1)
-            DecWindowOverlapLongStartNoClip(m_PSInfoBase->coef[ch], m_PSInfoBase->overlap[chOut],
-                                            m_PSInfoBase->sbrWorkBuf[ch], icsInfo->winShape, m_PSInfoBase->prevWinShape[chOut]);
-        else if (icsInfo->winSequence == 2)
-            DecWindowOverlapShortNoClip(m_PSInfoBase->coef[ch], m_PSInfoBase->overlap[chOut],
+    /*
+     * SBR is signalled by a FIL element which follows the channel element.
+     * Therefore sbrEnabled is not known yet when IMDCT is called.
+     * Always retain the unclipped 32-bit samples for a possible SBR decode,
+     * and also produce the ordinary 16-bit PCM fallback. If SBR is present,
+     * DecodeSBRData() will replace that fallback with the upsampled output.
+     */
+    if (icsInfo->winSequence == 0)
+        DecWindowOverlapNoClip(m_PSInfoBase->coef[ch], m_PSInfoBase->overlap[chOut],
+                               m_PSInfoBase->sbrWorkBuf[ch], icsInfo->winShape, m_PSInfoBase->prevWinShape[chOut]);
+    else if (icsInfo->winSequence == 1)
+        DecWindowOverlapLongStartNoClip(m_PSInfoBase->coef[ch], m_PSInfoBase->overlap[chOut],
                                         m_PSInfoBase->sbrWorkBuf[ch], icsInfo->winShape, m_PSInfoBase->prevWinShape[chOut]);
-        else if (icsInfo->winSequence == 3)
-            DecWindowOverlapLongStopNoClip(m_PSInfoBase->coef[ch], m_PSInfoBase->overlap[chOut],
-                                           m_PSInfoBase->sbrWorkBuf[ch], icsInfo->winShape, m_PSInfoBase->prevWinShape[chOut]);
+    else if (icsInfo->winSequence == 2)
+        DecWindowOverlapShortNoClip(m_PSInfoBase->coef[ch], m_PSInfoBase->overlap[chOut],
+                                    m_PSInfoBase->sbrWorkBuf[ch], icsInfo->winShape, m_PSInfoBase->prevWinShape[chOut]);
+    else if (icsInfo->winSequence == 3)
+        DecWindowOverlapLongStopNoClip(m_PSInfoBase->coef[ch], m_PSInfoBase->overlap[chOut],
+                                       m_PSInfoBase->sbrWorkBuf[ch], icsInfo->winShape, m_PSInfoBase->prevWinShape[chOut]);
 
-        m_AACDecInfo->rawSampleBuf[ch] = m_PSInfoBase->sbrWorkBuf[ch];
-        m_AACDecInfo->rawSampleBytes = sizeof(int32_t);
-        m_AACDecInfo->rawSampleFBits = FBITS_OUT_IMDCT;
-    } else {
-        /* No SBR in this frame: use the optimized direct-to-PCM overlap path. */
-        if (icsInfo->winSequence == 0)
-            DecWindowOverlap(m_PSInfoBase->coef[ch], m_PSInfoBase->overlap[chOut], outbuf, m_AACDecInfo->nChans,
-                                                                     icsInfo->winShape, m_PSInfoBase->prevWinShape[chOut]);
-        else if (icsInfo->winSequence == 1)
-            DecWindowOverlapLongStart(m_PSInfoBase->coef[ch], m_PSInfoBase->overlap[chOut], outbuf, m_AACDecInfo->nChans,
-                                                                     icsInfo->winShape, m_PSInfoBase->prevWinShape[chOut]);
-        else if (icsInfo->winSequence == 2)
-            DecWindowOverlapShort(m_PSInfoBase->coef[ch], m_PSInfoBase->overlap[chOut], outbuf, m_AACDecInfo->nChans,
-                                                                     icsInfo->winShape, m_PSInfoBase->prevWinShape[chOut]);
-        else if (icsInfo->winSequence == 3)
-            DecWindowOverlapLongStop(m_PSInfoBase->coef[ch], m_PSInfoBase->overlap[chOut], outbuf, m_AACDecInfo->nChans,
-                                                                     icsInfo->winShape, m_PSInfoBase->prevWinShape[chOut]);
+    /* Convert the retained 32-bit mono frame to interleaved 16-bit PCM. */
+    for (i = 0; i < AAC_MAX_NSAMPS; i++)
+        outbuf[i * m_AACDecInfo->nChans] =
+            CLIPTOSHORT((m_PSInfoBase->sbrWorkBuf[ch][i] + (1 << (FBITS_OUT_IMDCT-1))) >> FBITS_OUT_IMDCT);
 
-        m_AACDecInfo->rawSampleBuf[ch] = 0;
-        m_AACDecInfo->rawSampleBytes = 0;
-        m_AACDecInfo->rawSampleFBits = 0;
-    }
+    m_AACDecInfo->rawSampleBuf[ch] = m_PSInfoBase->sbrWorkBuf[ch];
+    m_AACDecInfo->rawSampleBytes = sizeof(int32_t);
+    m_AACDecInfo->rawSampleFBits = FBITS_OUT_IMDCT;
 #else
     /* window, overlap-add, round to PCM - optimized for each window sequence */
     if (icsInfo->winSequence == 0)
