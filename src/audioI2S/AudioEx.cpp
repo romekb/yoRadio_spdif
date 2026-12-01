@@ -95,6 +95,10 @@ void AudioEx::setOutput(bool spdif) {
         spdif_set_sample_rate(s_spdifClockRate);
     } else if (s_spdifInitialized) {
         spdif_set_enabled(false);
+        // Restore the I2S1 GPIO matrix if SPDIF previously used the same DATA pin.
+        if (!Audio::setPinout(I2S_BCLK, I2S_LRC, I2S_DOUT)) {
+            log_e("Failed to restore I2S DAC pin routing");
+        }
     }
 }
 
