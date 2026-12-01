@@ -140,6 +140,10 @@ void AudioEx::loop() {
     }
 
     Audio::loop();
+    if (!isRunning()) {
+        s_vuLeft = 0;
+        s_vuRight = 0;
+    }
 
     // Header parsing can make the bitrate and data start available in this call.
     if (m_pendingFilePos && isRunning() && getBitRate()) {
