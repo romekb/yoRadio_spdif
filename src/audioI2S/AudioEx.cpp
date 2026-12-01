@@ -131,7 +131,16 @@ bool AudioEx::connecttoFS(fs::FS& fs, const char* path, uint32_t resumeFilePos) 
 
 void AudioEx::loop() {
     static int lastCodec = -1;
+    if (m_pendingFilePos && isRunning() && getBitRate()) {
+        if (setAudioFilePosition(m_pendingFilePos)) m_pendingFilePos = 0;
+    }
+
     Audio::loop();
+
+    // Header parsing can make the bitrate and data start available in this call.
+    if (m_pendingFilePos && isRunning() && getBitRate()) {
+        if (setAudioFilePosition(m_pendingFilePos)) m_pendingFilePos = 0;
+    }
 
     const int codec = getCodec();
     if (codec != lastCodec && codec != 0) {
