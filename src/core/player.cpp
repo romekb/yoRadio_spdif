@@ -15,27 +15,8 @@
 Player player;
 QueueHandle_t playerQueue;
 
-#if VS1053_CS!=255 && !I2S_INTERNAL
-  #if VS_HSPI
-    Player::Player(): Audio(VS1053_CS, VS1053_DCS, VS1053_DREQ, &SPI2) {}
-  #else
-    Player::Player(): Audio(VS1053_CS, VS1053_DCS, VS1053_DREQ, &SPI) {}
-  #endif
-  void ResetChip(){
-    pinMode(VS1053_RST, OUTPUT);
-    digitalWrite(VS1053_RST, LOW);
-    delay(30);
-    digitalWrite(VS1053_RST, HIGH);
-    delay(100);
-  }
-#else
-  #if !I2S_INTERNAL
-    Player::Player() {}
-  #else
-    Player::Player(): Audio(true, I2S_DAC_CHANNEL_BOTH_EN)  {}
-    //Player::Player(): Audio(true, I2S_DAC_CHANNEL_LEFT_EN)  {}  // only left for CYD board
-  #endif
-#endif
+Player::Player() {}
+
 
 
 void Player::init() {
@@ -52,15 +33,7 @@ void Player::init() {
   memset(burl, 0, MQTT_BURL_SIZE);
 #endif
   if(MUTE_PIN!=255) pinMode(MUTE_PIN, OUTPUT);
-  #if I2S_DOUT!=255
-    #if !I2S_INTERNAL
-      setPinout(I2S_BCLK, I2S_LRC, I2S_DOUT);
-    #endif
-  #else
-    SPI.begin();
-    if(VS1053_RST>0) ResetChip();
-    begin();
-  #endif
+  setPinout(I2S_BCLK, I2S_LRC, I2S_DOUT);
   setBalance(config.store.balance);
   setTone(config.store.bass, config.store.middle, config.store.trebble);
   setVolume(0);
@@ -247,11 +220,6 @@ void Player::_play(uint16_t stationId) {
 //    setOutputPins(true);
     if (player_on_start_play) player_on_start_play();
     pm.on_start_play();
-#if I2S_INTERNAL
-    uint32_t s32 = 0x80008000;
-    size_t m_i2s_bytesWritten = 0;
-    i2s_write((i2s_port_t) I2S_NUM_0, (const char*) &s32, sizeof(uint32_t), &m_i2s_bytesWritten, 100);
-#endif
     setOutputPins(true);
   }else{
     telnet.printf("##ERROR#:\tError connecting to %.128s\n", config.station.url);
