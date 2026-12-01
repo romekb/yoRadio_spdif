@@ -10,6 +10,9 @@
 
 extern void audio_info(const char*) __attribute__((weak));
 extern void audio_id3data(const char*) __attribute__((weak));
+extern void audio_id3artist(const char*) __attribute__((weak));
+extern void audio_id3album(const char*) __attribute__((weak));
+extern void audio_id3title(const char*) __attribute__((weak));
 extern void audio_bitrate(const char*) __attribute__((weak));
 extern void audio_showstation(const char*) __attribute__((weak));
 extern void audio_showstreamtitle(const char*) __attribute__((weak));
@@ -42,6 +45,9 @@ void audioInfoAdapter(Audio::msg_t m) {
             if (audio_info) audio_info(value);
             break;
         case Audio::evt_id3data:
+            if (strncmp(value, "Artist: ", 8) == 0 && audio_id3artist) audio_id3artist(value + 8);
+            else if (strncmp(value, "Album: ", 7) == 0 && audio_id3album) audio_id3album(value + 7);
+            else if (strncmp(value, "Title: ", 7) == 0 && audio_id3title) audio_id3title(value + 7);
             if (audio_id3data) audio_id3data(value);
             break;
         case Audio::evt_bitrate:
