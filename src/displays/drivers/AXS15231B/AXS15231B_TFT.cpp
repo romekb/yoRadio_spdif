@@ -265,7 +265,7 @@ void AXS15231B_TFT::fillRect(int16_t xsta, int16_t ysta, int16_t w, int16_t h, u
         uint32_t xx = (xsta - i) * _dispHeight + ysta;
         for(int j=0; j<h; ++j) frameBuffer[xx + j] = color;
     }
-    markDirtyRect(_dispWidth - 1 - xsta - (w - 1), ysta, w, h);
+    markDirtyRect(_dispWidth - 1 - xsta, ysta, w, h);
 }
 //---------------------------------------------------------------------------------
 void AXS15231B_TFT::setInvert(bool invert) {
