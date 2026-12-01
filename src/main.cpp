@@ -5,6 +5,7 @@
 #include "core/config.h"
 #include "pluginsManager/pluginsManager.h"
 #include "core/telnet.h"
+#include "core/cpu_stats.h"
 #include "core/player.h"
 #include "core/display.h"
 #include "core/network.h"
@@ -73,6 +74,7 @@ void setupOTA(){
 
 void setup() {
   Serial.begin(115200);
+  cpuStatsBegin();
   if(REAL_LEDBUILTIN!=255) pinMode(REAL_LEDBUILTIN, OUTPUT);
   if (yoradio_on_setup) yoradio_on_setup();
   pm.on_setup();
@@ -112,6 +114,7 @@ void setup() {
 }
 
 void loop() {
+  cpuStatsLoop();
   // check heap memory every 30 seconds
   // borrowed from https://github.com/Witaliy76/JC3248W535C
   static uint32_t lastMemoryCheck = 0;
