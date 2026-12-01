@@ -25,5 +25,6 @@ void spdif_init(int rate);
  */
 bool spdif_write(int16_t smp[2]);
 void spdif_set_sample_rate(uint32_t rate);
+void spdif_set_enabled(bool active);
 void spdif_clear_queue();
 void spdif_set_ftp_mode(bool active);
