@@ -100,7 +100,7 @@ void Player::initHeaders(const char *file) {
   if(strlen(file)==0 || true) return; //TODO Read TAGs
   connecttoFS(sdman,file);
   eofHeader = false;
-  while(!eofHeader) Audio::loop();
+  while(!eofHeader) AudioEx::loop();
   //netserver.requestOnChange(SDPOS, 0);
   setDefaults();
 }
@@ -168,7 +168,7 @@ void Player::loop() {
       default: break;
     }
   }
-  Audio::loop();
+  AudioEx::loop();
   if(!isRunning() && _status==PLAYING) _stop(true);
   if(_volTimer){
     if((millis()-_volTicks)>3000){
