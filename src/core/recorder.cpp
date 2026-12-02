@@ -3,13 +3,13 @@
 
 #if defined(USE_SD) && SDC_CS != 255
 
-#include "sdmanager.h"
 #include <Arduino.h>
 #include <SD.h>
 #include <FS.h>
 #include <esp_heap_caps.h>
 #include <time.h>
 #include <string.h>
+#include "sdmanager.h"
 
 #ifndef REC_TASK_CORE
 #define REC_TASK_CORE 1
@@ -288,7 +288,7 @@ void recorderFeed(const uint8_t* data, size_t length) {
 
 const char* recorderStart(int codec, uint32_t bitrate, uint16_t station) {
     if(codec != 2) return "REC: not yet implemented for this format";
-    if(!sdman.ready) return "REC: SD card is not mounted";
+    if(!sdman.ready && !sdman.start()) return "REC: SD card mount failed";
     if(!s_ring) recorderConfigure(codec, bitrate);
     if(!s_ring) return "REC: bitrate not ready or PSRAM allocation failed";
     portENTER_CRITICAL(&s_mux);
