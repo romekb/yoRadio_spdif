@@ -6,6 +6,7 @@
 #include "network.h"
 #include "telnet.h"
 #include "cpu_stats.h"
+#include "recorder.h"
 //#include "esp_heap_caps.h"
 
 Telnet telnet;
@@ -223,6 +224,18 @@ void Telnet::on_input(const char* str, uint8_t clientId) {
       else printf(clientId, "CPU CORE 1: sampling\n");
     }
     printf(clientId, "> ");
+    return;
+  }
+  if (strcmp(str, "recstart") == 0) {
+    uint32_t bitrate = player.getBitRate(true);
+    if(!bitrate) bitrate = player.getBitRate();
+    const char* result = recorderStart(player.getCodec(), bitrate, config.lastStation());
+    printf(clientId, "%s\\n> ", result);
+    return;
+  }
+  if (strcmp(str, "recstop") == 0) {
+    recorderStop();
+    printf(clientId, "REC stop requested\\n> ");
     return;
   }
   if(network.status == CONNECTED){

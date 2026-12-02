@@ -12,6 +12,7 @@
  */
 #include "AudioEx.h"
 #include "../core/config.h"
+#include "../core/recorder.h"
 #include "spdif.h"
 #include "mp3_decoder/mp3_decoder.h"
 #include "aac_decoder/aac_decoder.h"
@@ -3068,19 +3069,25 @@ void Audio::processWebStream() {
         loopCnt++;
         if(loopCnt > 200000) {              // wait several seconds
             AUDIO_INFO("Stream lost -> try new connection");
-            connecttohost(m_lastHost);
+            if(!connecttohost(m_lastHost)) recorderStop();
             return;
         }
     }
     // buffer fill routine - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
     if(availableBytes) {
         availableBytes = min(availableBytes, (uint32_t)InBuff.writeSpace());
-        int16_t bytesAddedToBuffer = _client->read(InBuff.getWritePtr(), availableBytes);
+        uint8_t* recorderInput = InBuff.getWritePtr();
+        int16_t bytesAddedToBuffer = _client->read(recorderInput, availableBytes);
 
         if(bytesAddedToBuffer > 0) {
             if(m_f_metadata)            m_metacount  -= bytesAddedToBuffer;
             if(m_f_chunked)             chunkSize    -= bytesAddedToBuffer;
             InBuff.bytesWritten(bytesAddedToBuffer);
+
+            uint32_t recorderBitrate = getBitRate(true);
+            if(!recorderBitrate) recorderBitrate = getBitRate();
+            if(m_codec == CODEC_MP3 && recorderBitrate) recorderConfigure(m_codec, recorderBitrate);
+            recorderFeed(recorderInput, (size_t)bytesAddedToBuffer);
         }
 
         if(InBuff.bufferFilled() > maxFrameSize && !f_stream) {  // waiting for buffer filled

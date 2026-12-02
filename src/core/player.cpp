@@ -7,6 +7,7 @@
 #include "sdmanager.h"
 #include "netserver.h"
 #include "timekeeper.h"
+#include "recorder.h"
 #include "../displays/tools/l10n.h"
 #include "../pluginsManager/pluginsManager.h"
 #ifdef USE_NEXTION
@@ -104,6 +105,7 @@ void Player::_stop(bool alreadyStopped){
   log_i("%s called", __func__);
   if(config.getMode()==PM_SDCARD && !alreadyStopped) config.sdResumePos = player.getFilePos()-player.inBufferFilled();
   _status = STOPPED;
+  recorderStop();
   setOutputPins(false);
   if(!_hasError) config.setTitle((display.mode()==LOST || display.mode()==UPDATING)?"":LANG::const_PlStopped);
   config.station.bitrate = 0;
@@ -220,6 +222,7 @@ void Player::setOutputPins(bool isPlaying) {
 void Player::_play(uint16_t stationId) {
   log_i("%s called, stationId=%d", __func__, stationId);
   _hasError=false;
+  recorderReset();
   setOutputPins(false);
   setDefaults();
   _status = STOPPED;
