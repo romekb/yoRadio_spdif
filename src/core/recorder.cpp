@@ -316,13 +316,13 @@ const char* recorderStart(int codec, uint32_t bitrate, uint16_t station) {
 
 void recorderStop() {
     portENTER_CRITICAL(&s_mux);
-    if(s_task) s_stopRequested = true;
+    if(s_task || s_startPending) s_stopRequested = true;
     portEXIT_CRITICAL(&s_mux);
 }
 
 void recorderReset() {
     portENTER_CRITICAL(&s_mux);
-    if(s_task) {
+    if(s_task || s_startPending) {
         s_stopRequested = true;
         s_resetPending = true;
         s_acceptData = false;
