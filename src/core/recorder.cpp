@@ -319,6 +319,8 @@ void recorderReset() {
         s_acceptData = false;
     } else {
         resetRingLocked();
+        s_codec = 0;
+        s_bitrate = 0;
         s_acceptData = false;
     }
     portEXIT_CRITICAL(&s_mux);
