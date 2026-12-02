@@ -26,12 +26,16 @@
 #ifndef REC_BUFFER_MARGIN_PERCENT
 #define REC_BUFFER_MARGIN_PERCENT 20
 #endif
+#ifndef REC_STREAM_TIMEOUT_MS
+#define REC_STREAM_TIMEOUT_MS 30000
+#endif
 
 static uint8_t* s_ring = nullptr;
 static size_t s_capacity = 0;
 static uint64_t s_writeSeq = 0;
 static uint64_t s_readSeq = 0;
 static uint32_t s_bitrate = 0;
+static uint32_t s_lastFeedMs = 0;
 static int s_codec = 0;
 static uint16_t s_station = 0;
 static TaskHandle_t s_task = nullptr;
@@ -172,6 +176,9 @@ static void recorderTask(void* parameter) {
             bool stopNow = false;
             portENTER_CRITICAL(&s_mux);
             uint64_t available = s_writeSeq - s_readSeq;
+            if(!s_stopRequested && (uint32_t)(millis() - s_lastFeedMs) > REC_STREAM_TIMEOUT_MS) {
+                s_stopRequested = true;
+            }
             if(available > s_capacity) {
                 s_failed = true;
                 s_stopRequested = true;
@@ -274,6 +281,7 @@ void recorderFeed(const uint8_t* data, size_t length) {
         memcpy(s_ring + pos, data, firstPart);
         if(length > firstPart) memcpy(s_ring, data + firstPart, length - firstPart);
         s_writeSeq += length;
+        s_lastFeedMs = millis();
     }
     portEXIT_CRITICAL(&s_mux);
 }
@@ -292,6 +300,7 @@ const char* recorderStart(int codec, uint32_t bitrate, uint16_t station) {
     s_stopRequested = false;
     s_resetPending = false;
     s_failed = false;
+    s_lastFeedMs = millis();
     s_startPending = true;
     BaseType_t created = xTaskCreatePinnedToCore(recorderTask, "recorder", REC_TASK_STACK,
                                                   nullptr, REC_TASK_PRIORITY, &s_task, REC_TASK_CORE);
