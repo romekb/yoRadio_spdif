@@ -248,6 +248,8 @@ void SDCardFTPServer::command(String line) {
     if (_spdifPausedForFTP) {
       spdif_set_ftp_mode(false);
       Serial.println("##[FTP]# SPDIF output resumed");
+      _spdifPausedForFTP = false;
+      _spdifPausePending = false;
     }
   } else if (verb == "SYST") reply(215, "UNIX Type: L8");
   else if (verb == "FEAT") {

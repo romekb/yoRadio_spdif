@@ -7,8 +7,10 @@
 
 #define AAC_ENABLE_MPEG4
 
-#if (defined CONFIG_IDF_TARGET_ESP32S3 && defined BOARD_HAS_PSRAM)
-    #define AAC_ENABLE_SBR  // needs additional 60KB DRAM,
+// disable SBR on ESP32-S3.
+#define AAC_DISABLE_SBR
+#if defined(CONFIG_IDF_TARGET_ESP32S3) && !defined(AAC_DISABLE_SBR)
+    #define AAC_ENABLE_SBR  // needs additional 60KB DRAM
 #endif
 
 #define ASSERT(x) /* do nothing */

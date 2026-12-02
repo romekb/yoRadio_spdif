@@ -4065,19 +4065,26 @@ void Audio::showCodecParams(){
     else             {AUDIO_INFO("BitRate: N/A");}
 
     if(m_codec == CODEC_AAC || m_codec == CODEC_M4A){
-        uint8_t answ;
-        if((answ = AACGetFormat()) < 4){
-            const char hf[4][8] = {"unknown", "ADTS", "ADIF", "RAW"};
-            sprintf(chbuf, "AAC HeaderFormat: %s", hf[answ]);
+        const char hf[4][8] = {"unknown", "ADTS", "ADIF", "RAW"};
+        const char co[2][23] = {"MPEG-4", "MPEG-2"};
+        const char pr[4][23] = {"Main", "LowComplexity", "Scalable Sampling Rate", "reserved"};
+        uint8_t format = AACGetFormat();
+
+        if(format < sizeof(hf) / sizeof(hf[0])){
+            sprintf(chbuf, "AAC HeaderFormat: %s", hf[format]);
             audio_info(chbuf);
         }
-        if(answ == 1){ // ADTS Header
-            const char co[2][23] = {"MPEG-4", "MPEG-2"};
-            sprintf(chbuf, "AAC Codec: %s", co[AACGetID()]);
-            audio_info(chbuf);
-            if(AACGetProfile() <5){
-                const char pr[4][23] = {"Main", "LowComplexity", "Scalable Sampling Rate", "reserved"};
-                sprintf(chbuf, "AAC Profile: %s", pr[answ]);
+
+        if(format == 1){ // ADTS Header
+            uint8_t id = AACGetID();
+            uint8_t profile = AACGetProfile();
+
+            if(id < sizeof(co) / sizeof(co[0])){
+                sprintf(chbuf, "AAC Codec: %s", co[id]);
+                audio_info(chbuf);
+            }
+            if(profile < sizeof(pr) / sizeof(pr[0])){
+                sprintf(chbuf, "AAC Profile: %s", pr[profile]);
                 audio_info(chbuf);
             }
         }
