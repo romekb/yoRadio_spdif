@@ -210,6 +210,9 @@ static void recorderTask(void* parameter) {
         }
         file.flush();
         file.close();
+        Serial.println("REC: rebuilding SD playlist index");
+        sdman.indexSDPlaylist();
+        Serial.println("REC: SD playlist index updated");
         if(writeError) Serial.println("REC: recording stopped because of an error");
     }
 
