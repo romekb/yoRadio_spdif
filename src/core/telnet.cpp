@@ -228,7 +228,7 @@ void Telnet::on_input(const char* str, uint8_t clientId) {
   }
   if (strcmp(str, "recstart") == 0) {
     if(network.status != CONNECTED || player.status() != PLAYING) {
-      printf(clientId, "REC: no active web stream\\n> ");
+      printf(clientId, "REC: no active web stream\n> ");
       return;
     }
     uint32_t bitrate = player.getBitRate(true);
