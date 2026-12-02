@@ -3087,7 +3087,7 @@ void Audio::processWebStream() {
             uint32_t recorderBitrate = getBitRate(true);
             if(!recorderBitrate) recorderBitrate = getBitRate();
             if(m_codec == CODEC_MP3 && recorderBitrate) recorderConfigure(m_codec, recorderBitrate);
-            recorderFeed(recorderInput, (size_t)bytesAddedToBuffer);
+
         }
 
         if(InBuff.bufferFilled() > maxFrameSize && !f_stream) {  // waiting for buffer filled
@@ -3462,7 +3462,8 @@ void Audio::playAudioData(){
 
     if(InBuff.bufferFilled() < InBuff.getMaxBlockSize()) return; // guard
 
-    int bytesDecoded = sendBytes(InBuff.getReadPtr(), InBuff.getMaxBlockSize());
+    uint8_t* decoderInput = InBuff.getReadPtr();
+    int bytesDecoded = sendBytes(decoderInput, InBuff.getMaxBlockSize());
 
     if(bytesDecoded < 0) {  // no syncword found or decode error, try next chunk
         log_i("err bytesDecoded %i", bytesDecoded);
@@ -3472,7 +3473,13 @@ void Audio::playAudioData(){
         m_bytesNotDecoded += next;
     }
     else {
-        if(bytesDecoded > 0) {InBuff.bytesWasRead(bytesDecoded); return;}
+        if(bytesDecoded > 0) {
+            if(m_codec == CODEC_MP3 && getDatamode() == AUDIO_DATA) {
+                recorderFeed(decoderInput, (size_t)bytesDecoded);
+            }
+            InBuff.bytesWasRead(bytesDecoded);
+            return;
+        }
         if(bytesDecoded == 0) return; // syncword at pos0 found
     }
 
