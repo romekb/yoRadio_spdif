@@ -111,7 +111,6 @@ static void resetRingLocked() {
 
 static void recorderTask(void* parameter) {
     (void)parameter;
-    vTaskDelay(1); // allow recorderStart() to store the created task handle
     File file;
     char path[80];
     time_t now = time(nullptr);
@@ -176,7 +175,6 @@ static void recorderTask(void* parameter) {
             if(available > s_capacity) {
                 s_failed = true;
                 s_stopRequested = true;
-                s_readSeq = s_writeSeq;
                 writeError = true;
             } else if(available) {
                 count = (size_t)(available > sizeof(chunk) ? sizeof(chunk) : available);
@@ -215,8 +213,6 @@ task_exit:
     s_stopRequested = false;
     if(s_resetPending) {
         resetRingLocked();
-        s_codec = 0;
-        s_bitrate = 0;
         s_resetPending = false;
         s_acceptData = false;
     }
@@ -231,7 +227,6 @@ void recorderConfigure(int codec, uint32_t bitrate) {
     if(s_ring && s_codec == codec) {
         if(!s_task && !s_acceptData) {
             resetRingLocked();
-            s_bitrate = bitrate;
             s_acceptData = true;
         }
         portEXIT_CRITICAL(&s_mux);
@@ -273,10 +268,6 @@ void recorderFeed(const uint8_t* data, size_t length) {
     if(!data || !length) return;
     portENTER_CRITICAL(&s_mux);
     if(s_ring && s_acceptData) {
-        if(length > s_capacity) {
-            data += length - s_capacity;
-            length = s_capacity;
-        }
         size_t pos = (size_t)(s_writeSeq % s_capacity);
         size_t firstPart = length;
         if(firstPart > s_capacity - pos) firstPart = s_capacity - pos;
@@ -302,19 +293,14 @@ const char* recorderStart(int codec, uint32_t bitrate, uint16_t station) {
     s_resetPending = false;
     s_failed = false;
     s_startPending = true;
-    portEXIT_CRITICAL(&s_mux);
-
-    TaskHandle_t taskHandle = nullptr;
     BaseType_t created = xTaskCreatePinnedToCore(recorderTask, "recorder", REC_TASK_STACK,
-                                                  nullptr, REC_TASK_PRIORITY, &taskHandle, REC_TASK_CORE);
-    portENTER_CRITICAL(&s_mux);
+                                                  nullptr, REC_TASK_PRIORITY, &s_task, REC_TASK_CORE);
     if(created != pdPASS) {
-        s_startPending = false;
         s_task = nullptr;
+        s_startPending = false;
         portEXIT_CRITICAL(&s_mux);
         return "REC: cannot create recorder task";
     }
-    s_task = taskHandle;
     portEXIT_CRITICAL(&s_mux);
     return "REC: start requested";
 }
@@ -333,8 +319,6 @@ void recorderReset() {
         s_acceptData = false;
     } else {
         resetRingLocked();
-        s_codec = 0;
-        s_bitrate = 0;
         s_acceptData = false;
     }
     portEXIT_CRITICAL(&s_mux);

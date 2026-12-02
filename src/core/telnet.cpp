@@ -230,12 +230,12 @@ void Telnet::on_input(const char* str, uint8_t clientId) {
     uint32_t bitrate = player.getBitRate(true);
     if(!bitrate) bitrate = player.getBitRate();
     const char* result = recorderStart(player.getCodec(), bitrate, config.lastStation());
-    printf(clientId, "%s\\n> ", result);
+    printf(clientId, "%s\n> ", result);
     return;
   }
   if (strcmp(str, "recstop") == 0) {
     recorderStop();
-    printf(clientId, "REC stop requested\\n> ");
+    printf(clientId, "REC stop requested\n> ");
     return;
   }
   if(network.status == CONNECTED){
