@@ -29,7 +29,7 @@ void RecWidget::init(RecConfig conf, uint16_t fgcolor, uint16_t bgcolor) {
 void RecWidget::loop() {
   if(!_active || _locked) return;
 
-  bool recording = recorderIsRecording();
+  bool recording = config.getMode() == PM_WEB && recorderIsRecording();
   if(!recording) {
     if(_visible) _clear();
     _recording = false;
