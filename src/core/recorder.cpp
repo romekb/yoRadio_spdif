@@ -47,6 +47,9 @@ static bool s_startPending = false;
 static bool s_failed = false;
 static uint8_t s_flacHeader[42] = {0};
 static bool s_flacHeaderValid = false;
+static uint8_t s_flacCapture[42] = {0};
+static size_t s_flacCaptureLength = 0;
+static bool s_flacCaptureRejected = false;
 static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 
 static uint32_t mp3FrameLength(uint32_t h) {
@@ -329,6 +332,8 @@ task_exit:
         s_resetPending = false;
         s_acceptData = false;
         s_flacHeaderValid = false;
+        s_flacCaptureLength = 0;
+        s_flacCaptureRejected = false;
     }
     portEXIT_CRITICAL(&s_mux);
     vTaskDelete(nullptr);
@@ -392,6 +397,39 @@ void recorderSetFlacStreamInfo(const uint8_t* streamInfo, size_t length) {
     memset(s_flacHeader + 8 + 18, 0, 16);
     s_flacHeaderValid = true;
     portEXIT_CRITICAL(&s_mux);
+}
+
+
+void recorderObserveFlacData(const uint8_t* data, size_t length) {
+    if(!data || !length) return;
+    uint8_t streamInfo[34];
+    bool streamInfoReady = false;
+
+    portENTER_CRITICAL(&s_mux);
+    if(!s_flacHeaderValid && !s_flacCaptureRejected) {
+        size_t copyLength = sizeof(s_flacCapture) - s_flacCaptureLength;
+        if(copyLength > length) copyLength = length;
+        memcpy(s_flacCapture + s_flacCaptureLength, data, copyLength);
+        s_flacCaptureLength += copyLength;
+
+        if(s_flacCaptureLength >= 4 && memcmp(s_flacCapture, "fLaC", 4) != 0) {
+            s_flacCaptureRejected = true;
+        } else if(s_flacCaptureLength >= 8) {
+            uint8_t blockType = s_flacCapture[4] & 0x7F;
+            uint32_t blockLength = ((uint32_t)s_flacCapture[5] << 16) |
+                                   ((uint32_t)s_flacCapture[6] << 8) |
+                                   s_flacCapture[7];
+            if(blockType != 0 || blockLength != 34) {
+                s_flacCaptureRejected = true;
+            } else if(s_flacCaptureLength == sizeof(s_flacCapture)) {
+                memcpy(streamInfo, s_flacCapture + 8, sizeof(streamInfo));
+                streamInfoReady = true;
+            }
+        }
+    }
+    portEXIT_CRITICAL(&s_mux);
+
+    if(streamInfoReady) recorderSetFlacStreamInfo(streamInfo, sizeof(streamInfo));
 }
 
 void recorderFeed(const uint8_t* data, size_t length) {
@@ -466,6 +504,8 @@ void recorderReset() {
         s_codec = 0;
         s_bitrate = 0;
         s_flacHeaderValid = false;
+        s_flacCaptureLength = 0;
+        s_flacCaptureRejected = false;
         s_acceptData = false;
     }
     portEXIT_CRITICAL(&s_mux);
@@ -476,6 +516,7 @@ void recorderReset() {
 void recorderConfigure(int, uint32_t) {}
 void recorderFeed(const uint8_t*, size_t) {}
 void recorderSetFlacStreamInfo(const uint8_t*, size_t) {}
+void recorderObserveFlacData(const uint8_t*, size_t) {}
 const char* recorderStart(int, uint32_t, uint16_t) { return "REC: SD support is disabled"; }
 void recorderStop() {}
 void recorderWait() {}
