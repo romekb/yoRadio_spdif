@@ -185,9 +185,11 @@ uint32_t AudioBuffer::getReadPos() {
 
 void Audio::setOutput(bool spdf)
 {
+    bool wasSpdif = m_spdif_output;
     m_spdif_output = spdf;
     if(SPDIF_OUT == 255) m_spdif_output = false;
 
+    if (wasSpdif) spdif_stop();
     i2s_driver_uninstall((i2s_port_t)m_i2s_num); // #215 free I2S buffer
 
     if(!m_spdif_output) {
