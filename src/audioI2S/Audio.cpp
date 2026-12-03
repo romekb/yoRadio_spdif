@@ -4124,7 +4124,14 @@ int Audio::findNextSync(uint8_t* data, size_t len){
         nextSync = MP3FindSyncWord(data, len);
     }
     if(m_codec == CODEC_AAC) {
-        nextSync = AACFindSyncWord(data, len);
+        nextSync = -1;
+        for(size_t i = 0; i + 4 <= len; i++) {
+            if(data[i] == 'A' && data[i + 1] == 'D' && data[i + 2] == 'I' && data[i + 3] == 'F') {
+                nextSync = (int)i;
+                break;
+            }
+        }
+        if(nextSync < 0) nextSync = AACFindSyncWord(data, len);
     }
     if(m_codec == CODEC_M4A) {
         AACSetRawBlockParams(0, 2,44100, 1); m_f_playing = true; nextSync = 0;
