@@ -299,6 +299,7 @@ static void observeOggData(const uint8_t* data, size_t length, uint64_t sequence
             portENTER_CRITICAL(&s_mux);
             s_oggHeaderReady = true;
             portEXIT_CRITICAL(&s_mux);
+            Serial.printf("REC: Ogg headers captured: %u bytes\n", (unsigned)s_oggHeaderLength);
             return;
         }
     }
