@@ -3475,6 +3475,8 @@ void Audio::playAudioData(){
     else {
         if(bytesDecoded > 0) {
             if((m_codec == CODEC_MP3 || m_codec == CODEC_AAC) && getDatamode() == AUDIO_DATA) {
+                uint32_t recorderBitrate = getBitRate();
+                if(recorderBitrate) recorderConfigure(m_codec, recorderBitrate);
                 recorderFeed(decoderInput, (size_t)bytesDecoded);
             }
             InBuff.bytesWasRead(bytesDecoded);
