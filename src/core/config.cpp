@@ -173,6 +173,18 @@ void Config::changeMode(int newmode){
       return;
     }
   }
+  // Rebuild a stale SD playlist only after switching away from WEB.
+  if(targetSD && (config.store._reserved & SD_PLAYLIST_DIRTY_FLAG)) {
+    Serial.println("##[SD]# Rebuilding playlist after recording");
+    sdman.indexSDPlaylist();
+    if(sdman.exists(PLAYLIST_SD_PATH) && sdman.exists(INDEX_SD_PATH)) {
+      config.saveValue(&config.store._reserved,
+                       (uint16_t)(config.store._reserved & ~SD_PLAYLIST_DIRTY_FLAG));
+      Serial.println("##[SD]# Playlist index updated");
+    } else {
+      Serial.println("##[ERROR]# SD playlist index rebuild failed");
+    }
+  }
   if(newmode<0||newmode>MAX_PLAY_MODE){
     store.play_mode++;
     if(getMode() > MAX_PLAY_MODE) store.play_mode=0;
