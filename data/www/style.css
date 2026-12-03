@@ -73,7 +73,7 @@ input[type=range] {
 #playernav { gap: 2px; }
 #playernav .gb { width: 48px; height: 48px; }
 #recbutton svg { width: 22px; }
-#recbutton svg circle { fill: #f00000; stroke: none; }
+#recbutton svg circle { r: 10px; fill: #f00000; stroke: none; }
 .gb svg.fill{ stroke: none; fill: var(--accent-color); }
 /* ---eof playing controls--- */
 #nameset { text-transform: uppercase; font-weight: bold; font-size: 22px; min-height: 26px; color: var(--accent-color); margin: 20px 0 8px 0; text-align: center; user-select: text; }
