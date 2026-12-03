@@ -36,6 +36,9 @@ static uint8_t s_adifPrefix[4096];
 static size_t s_adifPrefixLen = 0;
 static uint64_t s_adifPrefixEndSeq = 0;
 static bool s_adifPrefixValid = false;
+static uint64_t s_adifFrameStarts[512];
+static size_t s_adifFrameCount = 0;
+static size_t s_adifFrameWrite = 0;
 static size_t s_capacity = 0;
 static uint64_t s_writeSeq = 0;
 static uint64_t s_readSeq = 0;
@@ -153,6 +156,22 @@ static bool findAdifStart(uint64_t first, uint64_t limit, uint64_t* found) {
     return false;
 }
 
+static bool findAdifFrameStart(uint64_t oldest, uint64_t limit, uint64_t* found) {
+    bool result = false;
+    portENTER_CRITICAL(&s_mux);
+    size_t first = (s_adifFrameWrite + 512 - s_adifFrameCount) % 512;
+    for(size_t i = 0; i < s_adifFrameCount; ++i) {
+        uint64_t seq = s_adifFrameStarts[(first + i) % 512];
+        if(seq >= oldest && seq < limit) {
+            *found = seq;
+            result = true;
+            break;
+        }
+    }
+    portEXIT_CRITICAL(&s_mux);
+    return result;
+}
+
 static void resetRingLocked() {
     s_writeSeq = 0;
     s_readSeq = 0;
@@ -160,6 +179,8 @@ static void resetRingLocked() {
     s_adifPrefixLen = 0;
     s_adifPrefixEndSeq = 0;
     s_adifPrefixValid = false;
+    s_adifFrameCount = 0;
+    s_adifFrameWrite = 0;
 }
 
 static void recorderTask(void* parameter) {
@@ -207,9 +228,10 @@ static void recorderTask(void* parameter) {
             portENTER_CRITICAL(&s_mux);
             limit = s_writeSeq;
             oldest = (limit > s_capacity) ? limit - s_capacity : 0;
-            startSeq = (oldest > s_adifPrefixEndSeq) ? oldest : s_adifPrefixEndSeq;
+            startSeq = s_adifPrefixEndSeq;
+            syncFound = (oldest <= s_adifPrefixEndSeq);
             portEXIT_CRITICAL(&s_mux);
-            syncFound = true;
+            if(!syncFound) syncFound = findAdifFrameStart(oldest, limit, &startSeq);
         }
         while(!syncFound && millis() - startedAt < 5000) {
             uint64_t limit;
@@ -219,7 +241,8 @@ static void recorderTask(void* parameter) {
             oldest = (limit > s_capacity) ? limit - s_capacity : 0;
             portEXIT_CRITICAL(&s_mux);
             syncFound = (s_codec == 2) ? findMp3Start(oldest, limit, &startSeq) :
-                        (findAdifStart(oldest, limit, &startSeq) || findAacStart(oldest, limit, &startSeq));
+                        (s_adifPrefixValid ? findAdifFrameStart(oldest, limit, &startSeq) :
+                         (findAdifStart(oldest, limit, &startSeq) || findAacStart(oldest, limit, &startSeq)));
             if(!syncFound) vTaskDelay(pdMS_TO_TICKS(20));
         }
         if(!syncFound) {
@@ -356,6 +379,10 @@ void recorderFeed(const uint8_t* data, size_t length) {
             memcpy(s_adifPrefix, data, s_adifPrefixLen);
             s_adifPrefixEndSeq = s_writeSeq + s_adifPrefixLen;
             s_adifPrefixValid = true;
+        } else if(s_codec == 3 && s_adifPrefixValid) {
+            s_adifFrameStarts[s_adifFrameWrite] = s_writeSeq;
+            s_adifFrameWrite = (s_adifFrameWrite + 1) % 512;
+            if(s_adifFrameCount < 512) s_adifFrameCount++;
         }
         s_writeSeq += length;
         s_lastFeedMs = millis();
