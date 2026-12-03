@@ -9,10 +9,11 @@
 #include <esp_heap_caps.h>
 #include <time.h>
 #include <string.h>
+#include "config.h"
 #include "sdmanager.h"
 
 #ifndef REC_TASK_CORE
-#define REC_TASK_CORE 1
+#define REC_TASK_CORE 0
 #endif
 #ifndef REC_TASK_PRIORITY
 #define REC_TASK_PRIORITY 1
@@ -210,9 +211,9 @@ static void recorderTask(void* parameter) {
         }
         file.flush();
         file.close();
-        Serial.println("REC: rebuilding SD playlist index");
-        sdman.indexSDPlaylist();
-        Serial.println("REC: SD playlist index updated");
+        config.saveValue(&config.store._reserved,
+                         (uint16_t)(config.store._reserved | SD_PLAYLIST_DIRTY_FLAG));
+        Serial.println("REC: SD playlist index marked dirty");
         if(writeError) Serial.println("REC: recording stopped because of an error");
     }
 
