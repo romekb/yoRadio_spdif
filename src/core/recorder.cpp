@@ -50,6 +50,9 @@ static bool s_flacHeaderValid = false;
 static uint8_t s_flacCapture[42] = {0};
 static size_t s_flacCaptureLength = 0;
 static bool s_flacCaptureRejected = false;
+static uint8_t s_flacDiagnostic[42] = {0};
+static size_t s_flacDiagnosticLength = 0;
+static bool s_flacDiagnosticPrinted = false;
 static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 
 static uint32_t mp3FrameLength(uint32_t h) {
@@ -334,6 +337,8 @@ task_exit:
         s_flacHeaderValid = false;
         s_flacCaptureLength = 0;
         s_flacCaptureRejected = false;
+        s_flacDiagnosticLength = 0;
+        s_flacDiagnosticPrinted = false;
     }
     portEXIT_CRITICAL(&s_mux);
     vTaskDelete(nullptr);
@@ -403,9 +408,22 @@ void recorderSetFlacStreamInfo(const uint8_t* streamInfo, size_t length) {
 void recorderObserveFlacData(const uint8_t* data, size_t length) {
     if(!data || !length) return;
     uint8_t streamInfo[34];
+    uint8_t diagnostic[42];
     bool streamInfoReady = false;
+    bool diagnosticReady = false;
 
     portENTER_CRITICAL(&s_mux);
+    if(!s_flacDiagnosticPrinted) {
+        size_t diagnosticCopy = sizeof(s_flacDiagnostic) - s_flacDiagnosticLength;
+        if(diagnosticCopy > length) diagnosticCopy = length;
+        memcpy(s_flacDiagnostic + s_flacDiagnosticLength, data, diagnosticCopy);
+        s_flacDiagnosticLength += diagnosticCopy;
+        if(s_flacDiagnosticLength == sizeof(s_flacDiagnostic)) {
+            memcpy(diagnostic, s_flacDiagnostic, sizeof(diagnostic));
+            s_flacDiagnosticPrinted = true;
+            diagnosticReady = true;
+        }
+    }
     if(!s_flacHeaderValid && !s_flacCaptureRejected) {
         size_t copyLength = sizeof(s_flacCapture) - s_flacCaptureLength;
         if(copyLength > length) copyLength = length;
@@ -429,6 +447,13 @@ void recorderObserveFlacData(const uint8_t* data, size_t length) {
     }
     portEXIT_CRITICAL(&s_mux);
 
+    if(diagnosticReady) {
+        char hex[sizeof(diagnostic) * 3 + 1];
+        for(size_t i = 0; i < sizeof(diagnostic); ++i)
+            snprintf(hex + i * 3, 4, "%02X ", diagnostic[i]);
+        hex[sizeof(hex) - 1] = '\0';
+        Serial.printf("REC: FLAC first 42 bytes: %s\\n", hex);
+    }
     if(streamInfoReady) recorderSetFlacStreamInfo(streamInfo, sizeof(streamInfo));
 }
 
@@ -506,6 +531,8 @@ void recorderReset() {
         s_flacHeaderValid = false;
         s_flacCaptureLength = 0;
         s_flacCaptureRejected = false;
+        s_flacDiagnosticLength = 0;
+        s_flacDiagnosticPrinted = false;
         s_acceptData = false;
     }
     portEXIT_CRITICAL(&s_mux);
