@@ -186,6 +186,7 @@ class Config {
     uint16_t screensaverPlayingTicks;
     bool     isScreensaver;
     int      newConfigMode;
+    volatile bool modeChangePending;
     char      tmpBuf[BUFLEN];
     char     tmpBuf2[BUFLEN];
     char       ipBuf[16];
