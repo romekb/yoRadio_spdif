@@ -312,7 +312,13 @@ void NetServer::processQueue(){
       case GETPLAYERMODE: sprintf (wsBuf, "{\"playermode\": \"%s\"}", config.getMode()==PM_SDCARD?"modesd":"modeweb"); break;
       case RECSTATUS:     sprintf (wsBuf, "{\"recstatus\": %d}", recorderIsRecording() ? 1 : 0); break;
       #ifdef USE_SD
-        case CHANGEMODE:    config.changeMode(config.newConfigMode); return; break;
+        case CHANGEMODE:
+          #ifdef NETSERVER_LOOP1
+            config.changeMode(config.newConfigMode);
+          #else
+            config.modeChangePending = true;
+          #endif
+          return; break;
       #endif
       default:          break;
     }
