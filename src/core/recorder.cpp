@@ -452,7 +452,7 @@ void recorderObserveFlacData(const uint8_t* data, size_t length) {
         for(size_t i = 0; i < sizeof(diagnostic); ++i)
             snprintf(hex + i * 3, 4, "%02X ", diagnostic[i]);
         hex[sizeof(hex) - 1] = '\0';
-        Serial.printf("REC: FLAC first 42 bytes: %s\\n", hex);
+        Serial.printf("REC: FLAC first 42 bytes: %s\n", hex);
     }
     if(streamInfoReady) recorderSetFlacStreamInfo(streamInfo, sizeof(streamInfo));
 }
