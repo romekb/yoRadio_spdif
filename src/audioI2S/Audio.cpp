@@ -3081,6 +3081,7 @@ void Audio::processWebStream() {
         int16_t bytesAddedToBuffer = _client->read(recorderInput, availableBytes);
 
         if(bytesAddedToBuffer > 0) {
+            if(m_codec == CODEC_FLAC) recorderObserveFlacData(recorderInput, (size_t)bytesAddedToBuffer);
             if(m_f_metadata)            m_metacount  -= bytesAddedToBuffer;
             if(m_f_chunked)             chunkSize    -= bytesAddedToBuffer;
             InBuff.bytesWritten(bytesAddedToBuffer);
