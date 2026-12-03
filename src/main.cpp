@@ -115,6 +115,10 @@ void setup() {
 
 void loop() {
   cpuStatsLoop();
+  if(config.modeChangePending) {
+    config.modeChangePending = false;
+    config.changeMode(config.newConfigMode);
+  }
   // check heap memory every 30 seconds
   // borrowed from https://github.com/Witaliy76/JC3248W535C
   static uint32_t lastMemoryCheck = 0;
