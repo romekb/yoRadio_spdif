@@ -337,6 +337,89 @@ static uint32_t oggPageCrc32(const uint8_t* page, size_t length) {
     return crc;
 }
 
+static bool flacFrameHeaderSamples(const uint8_t* header, size_t available,
+                                   size_t* headerLength, uint32_t* samples) {
+    if(available < 6 || header[0] != 0xFF || (header[1] & 0xFE) != 0xF8) return false;
+    uint8_t blockCode = header[2] >> 4;
+    uint8_t rateCode = header[2] & 0x0F;
+    uint8_t channelAssignment = header[3] >> 4;
+    uint8_t sampleSize = (header[3] >> 1) & 7;
+    if(!blockCode || rateCode == 15 || channelAssignment > 10 ||
+       sampleSize == 3 || sampleSize == 7 || (header[3] & 1)) return false;
+    size_t pos = 4;
+    uint8_t first = header[pos++];
+    uint8_t utfLength;
+    if((first & 0x80) == 0) utfLength = 1;
+    else if((first & 0xE0) == 0xC0) utfLength = 2;
+    else if((first & 0xF0) == 0xE0) utfLength = 3;
+    else if((first & 0xF8) == 0xF0) utfLength = 4;
+    else if((first & 0xFC) == 0xF8) utfLength = 5;
+    else if((first & 0xFE) == 0xFC) utfLength = 6;
+    else if(first == 0xFE) utfLength = 7;
+    else return false;
+    if(pos + utfLength - 1 > available) return false;
+    for(uint8_t i = 1; i < utfLength; ++i) {
+        if((header[pos++] & 0xC0) != 0x80) return false;
+    }
+    uint32_t blockSize = 0;
+    if(blockCode == 1) blockSize = 192;
+    else if(blockCode <= 5) blockSize = 576UL << (blockCode - 2);
+    else if(blockCode == 6) {
+        if(pos >= available) return false;
+        blockSize = (uint32_t)header[pos++] + 1;
+    } else if(blockCode == 7) {
+        if(pos + 2 > available) return false;
+        blockSize = (((uint32_t)header[pos] << 8) | header[pos + 1]) + 1;
+        pos += 2;
+    } else blockSize = 256UL << (blockCode - 8);
+    if(rateCode == 12) pos += 1;
+    else if(rateCode == 13 || rateCode == 14) pos += 2;
+    if(pos >= available || pos >= 16 || flacCrc8(header, pos) != header[pos]) return false;
+    *headerLength = pos + 1;
+    *samples = blockSize;
+    return true;
+}
+
+static void recorderScanFlacSamples(const uint8_t* data, size_t length,
+                                    uint8_t* scanBuffer, size_t* pendingLength,
+                                    uint64_t* totalSamples, bool final) {
+    size_t pending = *pendingLength;
+    if(pending) memcpy(scanBuffer, scanBuffer + 4096, pending);
+    if(length) memcpy(scanBuffer + pending, data, length);
+    size_t scanLength = pending + length;
+    size_t scanLimit = final ? scanLength : (scanLength >= 16 ? scanLength - 15 : 0);
+    for(size_t i = 0; i < scanLimit; ++i) {
+        if(scanBuffer[i] != 0xFF || i + 1 >= scanLength || (scanBuffer[i + 1] & 0xFE) != 0xF8) continue;
+        size_t headerLength = 0;
+        uint32_t samples = 0;
+        if(flacFrameHeaderSamples(scanBuffer + i, scanLength - i, &headerLength, &samples)) {
+            *totalSamples += samples;
+            if(*totalSamples > 0xFFFFFFFFFULL) *totalSamples = 0xFFFFFFFFFULL;
+            i += headerLength - 1;
+        }
+    }
+    if(final) {
+        *pendingLength = 0;
+    } else {
+        size_t keep = scanLength < 15 ? scanLength : 15;
+        if(keep) memcpy(scanBuffer + 4096, scanBuffer + scanLength - keep, keep);
+        *pendingLength = keep;
+    }
+}
+
+static void recorderFinalizeFlacHeader(File& file, uint64_t totalSamples) {
+    if(!totalSamples) {
+        Serial.println("REC: FLAC sample count unavailable");
+        return;
+    }
+    s_flacHeader[8 + 13] = (uint8_t)((s_flacHeader[8 + 13] & 0xF0) | ((totalSamples >> 32) & 0x0F));
+    for(uint8_t i = 0; i < 4; ++i)
+        s_flacHeader[8 + 14 + i] = (uint8_t)(totalSamples >> (24 - 8 * i));
+    if(!file.seek(0) || file.write(s_flacHeader, sizeof(s_flacHeader)) != sizeof(s_flacHeader))
+        Serial.println("REC: cannot update FLAC STREAMINFO");
+    else
+        Serial.printf("REC: FLAC duration samples %llu\n", (unsigned long long)totalSamples);
+}
 static bool recorderWriteOggFlacPages(File& file) {
     static const size_t OGG_MAX_PAGE_SIZE = 65307;
     static const uint64_t OGG_FLAC_FIRST_PAGE_SAMPLES = 16384;
@@ -553,6 +636,13 @@ static void recorderTask(void* parameter) {
 
     {
         bool writeError = false;
+        uint8_t* flacScanBuffer = nullptr;
+        size_t flacPendingLength = 0;
+        uint64_t flacTotalSamples = 0;
+        if(!oggRecording && s_codec == 5) {
+            flacScanBuffer = (uint8_t*)heap_caps_malloc(4096 + 15, MALLOC_CAP_8BIT);
+            if(!flacScanBuffer) Serial.println("REC: cannot allocate FLAC scanner buffer");
+        }
         if(oggRecording && s_codec == 5) {
             writeError = !recorderWriteOggFlacPages(file);
         } else {
@@ -588,6 +678,8 @@ static void recorderTask(void* parameter) {
                     writeError = true;
                     break;
                 }
+                if(flacScanBuffer)
+                    recorderScanFlacSamples(chunk, count, flacScanBuffer, &flacPendingLength, &flacTotalSamples, false);
                 vTaskDelay(pdMS_TO_TICKS(1));
             } else if(stopNow) {
                 break;
@@ -595,6 +687,11 @@ static void recorderTask(void* parameter) {
                 vTaskDelay(pdMS_TO_TICKS(2));
             }
             }
+        }
+        if(flacScanBuffer) {
+            recorderScanFlacSamples(nullptr, 0, flacScanBuffer, &flacPendingLength, &flacTotalSamples, true);
+            recorderFinalizeFlacHeader(file, flacTotalSamples);
+            heap_caps_free(flacScanBuffer);
         }
         file.flush();
         file.close();
