@@ -3086,7 +3086,7 @@ void Audio::processWebStream() {
 
             uint32_t recorderBitrate = getBitRate(true);
             if(!recorderBitrate) recorderBitrate = getBitRate();
-            if(m_codec == CODEC_MP3 && recorderBitrate) recorderConfigure(m_codec, recorderBitrate);
+            if((m_codec == CODEC_MP3 || m_codec == CODEC_AAC) && recorderBitrate) recorderConfigure(m_codec, recorderBitrate);
 
         }
 
@@ -3474,7 +3474,7 @@ void Audio::playAudioData(){
     }
     else {
         if(bytesDecoded > 0) {
-            if(m_codec == CODEC_MP3 && getDatamode() == AUDIO_DATA) {
+            if((m_codec == CODEC_MP3 || m_codec == CODEC_AAC) && getDatamode() == AUDIO_DATA) {
                 recorderFeed(decoderInput, (size_t)bytesDecoded);
             }
             InBuff.bytesWasRead(bytesDecoded);
