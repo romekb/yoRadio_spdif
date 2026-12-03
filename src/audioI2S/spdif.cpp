@@ -32,8 +32,11 @@ static volatile uint16_t spdif_write_index = 0;
 static volatile uint16_t spdif_read_index = 0;
 static portMUX_TYPE spdif_queue_mux = portMUX_INITIALIZER_UNLOCKED;
 static TaskHandle_t spdif_task_handle = nullptr;
+static SemaphoreHandle_t spdif_stopped_sem = nullptr;
 static volatile uint32_t spdif_pending_rate = 0;
 static volatile bool spdif_ftp_paused = false;
+static volatile bool spdif_stop_requested = false;
+static volatile bool spdif_task_stopped = false;
 
 static void spdif_output_task(void *parameter);
 static void spdif_encode_sample(const int16_t smp[2]);
@@ -88,7 +91,7 @@ void spdif_init(int rate)
         .channel_format = I2S_CHANNEL_FMT_RIGHT_LEFT,
         .communication_format = I2S_COMM_FORMAT_STAND_I2S,
         .intr_alloc_flags = ESP_INTR_FLAG_LEVEL1, // interrupt priority
-        .dma_buf_count = psramInit()?16:4,
+        .dma_buf_count = psramInit()?8:4,
         .dma_buf_len = 192*2,
         .use_apll = true,
 	    .tx_desc_auto_clear = true,
@@ -105,7 +108,12 @@ void spdif_init(int rate)
         log_e("SPDIF I2S driver install failed: %d", installErr);
         return;
     }
-    i2s_set_pin((i2s_port_t)I2S_NUM, &pin_config);
+    esp_err_t pinErr = i2s_set_pin((i2s_port_t)I2S_NUM, &pin_config);
+    if (pinErr != ESP_OK) {
+        log_e("SPDIF I2S pin configuration failed: %d", pinErr);
+        i2s_driver_uninstall((i2s_port_t)I2S_NUM);
+        return;
+    }
 #if (I2S_BCLK != 255)
     pinMode(I2S_BCLK, OUTPUT);
 #endif
@@ -124,11 +132,27 @@ void spdif_init(int rate)
     }
     if (!spdif_samples) {
         log_e("SPDIF PCM queue allocation failed");
+        i2s_driver_uninstall((i2s_port_t)I2S_NUM);
         return;
     }
     spdif_write_index = 0;
     spdif_read_index = 0;
     spdif_ptr = spdif_buf;
+    spdif_pending_rate = 0;
+
+    if (!spdif_stopped_sem) {
+        spdif_stopped_sem = xSemaphoreCreateBinary();
+    }
+    if (!spdif_stopped_sem) {
+        log_e("SPDIF stop semaphore creation failed");
+        i2s_driver_uninstall((i2s_port_t)I2S_NUM);
+        return;
+    }
+
+    portENTER_CRITICAL(&spdif_queue_mux);
+    spdif_stop_requested = false;
+    spdif_task_stopped = false;
+    portEXIT_CRITICAL(&spdif_queue_mux);
 
     if (!spdif_task_handle) {
         BaseType_t taskCreated = xTaskCreate(
@@ -136,7 +160,14 @@ void spdif_init(int rate)
         if (taskCreated != pdPASS) {
             spdif_task_handle = nullptr;
             log_e("SPDIF output task creation failed");
+            vSemaphoreDelete(spdif_stopped_sem);
+            spdif_stopped_sem = nullptr;
+            i2s_driver_uninstall((i2s_port_t)I2S_NUM);
+            return;
         }
+    } else {
+        // Resume only after the new I2S driver has been installed.
+        xTaskNotifyGive(spdif_task_handle);
     }
 }
 
@@ -184,14 +215,39 @@ static void spdif_output_task(void *parameter) {
     int16_t sample[2];
 
     for (;;) {
+        bool stopRequested;
+        portENTER_CRITICAL(&spdif_queue_mux);
+        stopRequested = spdif_stop_requested;
+        portEXIT_CRITICAL(&spdif_queue_mux);
+
+        if (stopRequested) {
+            bool notifyStopped = false;
+            portENTER_CRITICAL(&spdif_queue_mux);
+            if (!spdif_task_stopped) {
+                spdif_task_stopped = true;
+                notifyStopped = true;
+            }
+            portEXIT_CRITICAL(&spdif_queue_mux);
+            if (notifyStopped && spdif_stopped_sem) {
+                xSemaphoreGive(spdif_stopped_sem);
+            }
+            // Remain idle until spdif_init() installs I2S and resumes us.
+            ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+            continue;
+        }
+
         // Pause at an I2S buffer boundary while FTP is active.
         bool ftpPaused;
         do {
             portENTER_CRITICAL(&spdif_queue_mux);
             ftpPaused = spdif_ftp_paused;
+            stopRequested = spdif_stop_requested;
             portEXIT_CRITICAL(&spdif_queue_mux);
+            if (stopRequested) break;
             if (ftpPaused) ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
         } while (ftpPaused);
+
+        if (stopRequested) continue;
 
         spdif_ptr = spdif_buf;
         while (spdif_ptr < &spdif_buf[SPDIF_BUF_ARRAY_SIZE]) {
@@ -217,6 +273,12 @@ static void spdif_output_task(void *parameter) {
         esp_err_t err = i2s_write((i2s_port_t)I2S_NUM, spdif_buf,
                                   sizeof(spdif_buf), &written, portMAX_DELAY);
 
+        // Stop only after the in-flight DMA write has completed.
+        portENTER_CRITICAL(&spdif_queue_mux);
+        stopRequested = spdif_stop_requested;
+        portEXIT_CRITICAL(&spdif_queue_mux);
+        if (stopRequested) continue;
+
         // Apply a pending sample-rate change only after the current DMA write
         // has completed. This task is then the sole owner of I2S reconfiguration.
         uint32_t pendingRate = 0;
@@ -235,6 +297,28 @@ static void spdif_output_task(void *parameter) {
             log_e("Incomplete SPDIF I2S write: %u/%u",
                   (unsigned)written, (unsigned)sizeof(spdif_buf));
         }
+    }
+}
+
+// Stop the output task at a completed DMA-buffer boundary before I2S is uninstalled.
+void spdif_stop() {
+    if (!spdif_task_handle) return;
+
+    // Clear a possible stale acknowledgement before requesting a new stop.
+    if (spdif_stopped_sem) xSemaphoreTake(spdif_stopped_sem, 0);
+
+    bool alreadyStopped;
+    portENTER_CRITICAL(&spdif_queue_mux);
+    alreadyStopped = spdif_task_stopped;
+    if (!alreadyStopped) spdif_stop_requested = true;
+    portEXIT_CRITICAL(&spdif_queue_mux);
+
+    if (alreadyStopped) return;
+
+    xTaskNotifyGive(spdif_task_handle);
+    if (spdif_stopped_sem &&
+        xSemaphoreTake(spdif_stopped_sem, portMAX_DELAY) != pdTRUE) {
+        log_e("SPDIF output task stop acknowledgement failed");
     }
 }
 
@@ -288,6 +372,7 @@ bool spdif_write(int16_t smp[2]) {
 }
 #else
  void spdif_init(int rate) {}
+ void spdif_stop() {}
  bool spdif_write(int16_t smp[2]) {return true;}
  void spdif_set_sample_rate(uint32_t rate) {}
  void spdif_clear_queue() {}
