@@ -108,6 +108,34 @@ static bool findMp3Start(uint64_t first, uint64_t limit, uint64_t* found) {
     return false;
 }
 
+static uint32_t aacFrameLength(uint64_t seq, uint64_t limit, uint32_t* header) {
+    if(seq + 7 > limit) return 0;
+    uint8_t b0 = ringByte(seq), b1 = ringByte(seq + 1), b2 = ringByte(seq + 2);
+    uint8_t b3 = ringByte(seq + 3), b4 = ringByte(seq + 4), b5 = ringByte(seq + 5);
+    if(b0 != 0xFF || (b1 & 0xF6) != 0xF0) return 0;
+    uint8_t frequency = (b2 >> 2) & 0x0F;
+    uint8_t channels = ((b2 & 1) << 2) | (b3 >> 6);
+    uint32_t length = ((uint32_t)(b3 & 3) << 11) | ((uint32_t)b4 << 3) | (b5 >> 5);
+    uint8_t headerLength = (b1 & 1) ? 7 : 9;
+    if(frequency == 15 || !channels || length < headerLength) return 0;
+    if(header) *header = ((uint32_t)b1 << 16) | ((uint32_t)b2 << 8) | b3;
+    return length;
+}
+
+static bool findAacStart(uint64_t first, uint64_t limit, uint64_t* found) {
+    for(uint64_t p = first; p + 14 <= limit; ++p) {
+        uint32_t header = 0;
+        uint32_t frameLength = aacFrameLength(p, limit, &header);
+        if(!frameLength || p + frameLength + 7 > limit) continue;
+        uint32_t nextHeader = 0;
+        if(aacFrameLength(p + frameLength, limit, &nextHeader) &&
+           (header & 0x00FFFFC0UL) == (nextHeader & 0x00FFFFC0UL)) {
+            *found = p;
+            return true;
+        }
+    }
+    return false;
+}
 static void resetRingLocked() {
     s_writeSeq = 0;
     s_readSeq = 0;
@@ -132,10 +160,11 @@ static void recorderTask(void* parameter) {
         Serial.println("REC: cannot create RECORDINGS directory");
         goto task_exit;
     }
-    snprintf(path, sizeof(path), "/RECORDINGS/Radio%03u_%02u%02u%02u_%02u%02u%02u.mp3",
+    const char* extension = (s_codec == 2) ? "mp3" : "aac";
+    snprintf(path, sizeof(path), "/RECORDINGS/Radio%03u_%02u%02u%02u_%02u%02u%02u.%s",
              (unsigned)s_station, (unsigned)((tmNow.tm_year + 1900) % 100),
              (unsigned)(tmNow.tm_mon + 1), (unsigned)tmNow.tm_mday,
-             (unsigned)tmNow.tm_hour, (unsigned)tmNow.tm_min, (unsigned)tmNow.tm_sec);
+             (unsigned)tmNow.tm_hour, (unsigned)tmNow.tm_min, (unsigned)tmNow.tm_sec, extension);
     file = sdman.open(path, FILE_WRITE);
     if(!file) {
         Serial.println("REC: cannot create output file");
@@ -153,11 +182,12 @@ static void recorderTask(void* parameter) {
             limit = s_writeSeq;
             oldest = (limit > s_capacity) ? limit - s_capacity : 0;
             portEXIT_CRITICAL(&s_mux);
-            syncFound = findMp3Start(oldest, limit, &startSeq);
+            syncFound = (s_codec == 2) ? findMp3Start(oldest, limit, &startSeq) :
+                        findAacStart(oldest, limit, &startSeq);
             if(!syncFound) vTaskDelay(pdMS_TO_TICKS(20));
         }
         if(!syncFound) {
-            Serial.println("REC: MP3 frame sync not found in buffer");
+            Serial.println(s_codec == 2 ? "REC: MP3 frame sync not found in buffer" : "REC: AAC ADTS frame sync not found in buffer");
             file.close();
             sdman.remove(path);
             goto task_exit;
@@ -232,7 +262,7 @@ task_exit:
 }
 
 void recorderConfigure(int codec, uint32_t bitrate) {
-    if(codec != 2 || !bitrate) return;
+    if((codec != 2 && codec != 3) || !bitrate) return;
     if(bitrate < 1000) bitrate *= 1000;
     portENTER_CRITICAL(&s_mux);
     if(s_ring && s_codec == codec) {
@@ -291,7 +321,7 @@ void recorderFeed(const uint8_t* data, size_t length) {
 }
 
 const char* recorderStart(int codec, uint32_t bitrate, uint16_t station) {
-    if(codec != 2) return "REC: not yet implemented for this format";
+    if(codec != 2 && codec != 3) return "REC: not yet implemented for this format";
     if(!sdman.ready && !sdman.start()) return "REC: SD card mount failed";
     if(!s_ring) recorderConfigure(codec, bitrate);
     if(!s_ring) return "REC: bitrate not ready or PSRAM allocation failed";
