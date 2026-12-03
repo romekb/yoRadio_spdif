@@ -5,6 +5,7 @@
 #include "player.h"
 #include "network.h"
 #include "netserver.h"
+#include "recorder.h"
 #include "controls.h"
 #include "timekeeper.h"
 #include "telnet.h"
@@ -172,6 +173,11 @@ void Config::changeMode(int newmode){
       sdman.stop();
       return;
     }
+  }
+  // Ensure the recorder has closed its file before touching the SD index.
+  if(targetSD) {
+    recorderStop();
+    recorderWait();
   }
   // Rebuild a stale SD playlist only after switching away from WEB.
   if(targetSD && (config.store._reserved & SD_PLAYLIST_DIRTY_FLAG)) {
