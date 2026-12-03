@@ -62,4 +62,6 @@
 #define AUTOBACKLIGHT_MIN   15        // min brightness [%] (0 - 100)
 //#define ADC_RAW_DEBUG
 
+#define ENABLE_CPU_STATISTIC
+
 #endif
