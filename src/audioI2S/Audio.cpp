@@ -3088,7 +3088,12 @@ void Audio::processWebStream() {
 
             uint32_t recorderBitrate = getBitRate(true);
             if(!recorderBitrate) recorderBitrate = getBitRate();
-            if((m_codec == CODEC_MP3 || m_codec == CODEC_AAC) && recorderBitrate) recorderConfigure(m_codec, recorderBitrate);
+            if((m_codec == CODEC_MP3 || m_codec == CODEC_AAC) && recorderBitrate)
+                recorderConfigure(m_codec, recorderBitrate);
+            if(m_codec == CODEC_OPUS)
+                recorderConfigure(m_codec, recorderBitrate ? recorderBitrate : 128000);
+            if(m_codec == CODEC_VORBIS)
+                recorderConfigure(m_codec, recorderBitrate ? recorderBitrate : 256000);
 
         }
 
@@ -3099,9 +3104,24 @@ void Audio::processWebStream() {
         if(!f_stream) return;
         if(m_codec == CODEC_OGG){ // log_i("determine correct codec here");
             uint8_t codec = determineOggCodec(InBuff.getReadPtr(), maxFrameSize);
-            if(codec == CODEC_FLAC) {m_codec = CODEC_FLAC; initializeDecoder(); return;}
-            if(codec == CODEC_OPUS) {m_codec = CODEC_OPUS; initializeDecoder(); return;}
-            if(codec == CODEC_VORBIS) {m_codec = CODEC_VORBIS; initializeDecoder(); return;}
+            if(codec == CODEC_FLAC) {
+                m_codec = CODEC_FLAC;
+                recorderObserveFlacData(InBuff.getReadPtr(), InBuff.bufferFilled());
+                initializeDecoder();
+                return;
+            }
+            if(codec == CODEC_OPUS) {
+                m_codec = CODEC_OPUS;
+                recorderConfigure(m_codec, getBitRate() ? getBitRate() : 128000);
+                initializeDecoder();
+                return;
+            }
+            if(codec == CODEC_VORBIS) {
+                m_codec = CODEC_VORBIS;
+                recorderConfigure(m_codec, getBitRate() ? getBitRate() : 256000);
+                initializeDecoder();
+                return;
+            }
             stopSong();
             return;
         }
