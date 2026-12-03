@@ -34,7 +34,7 @@ bool CommandHandler::exec(const char *command, const char *value, uint8_t cid) {
   if (strEquals(command, "start"))    { player.sendCommand({PR_PLAY, config.lastStation()}); return true; }
   if (strEquals(command, "stop"))     { player.sendCommand({PR_STOP, 0}); return true; }
   if (strEquals(command, "recstart")) {
-    if(network.status == CONNECTED && player.status() == PLAYING) {
+    if(config.getMode() == PM_WEB && network.status == CONNECTED && player.status() == PLAYING) {
       uint32_t bitrate = player.getBitRate(true);
       if(!bitrate) bitrate = player.getBitRate();
       recorderStart(player.getCodec(), bitrate, config.lastStation());
@@ -45,7 +45,7 @@ bool CommandHandler::exec(const char *command, const char *value, uint8_t cid) {
   if (strEquals(command, "rectoggle")) {
     if(recorderIsRecording()) {
       recorderStop();
-    } else if(network.status == CONNECTED && player.status() == PLAYING) {
+    } else if(config.getMode() == PM_WEB && network.status == CONNECTED && player.status() == PLAYING) {
       uint32_t bitrate = player.getBitRate(true);
       if(!bitrate) bitrate = player.getBitRate();
       recorderStart(player.getCodec(), bitrate, config.lastStation());
