@@ -324,6 +324,17 @@ void recorderStop() {
     portEXIT_CRITICAL(&s_mux);
 }
 
+void recorderWait() {
+    for(;;) {
+        bool active;
+        portENTER_CRITICAL(&s_mux);
+        active = (s_task != nullptr) || s_startPending;
+        portEXIT_CRITICAL(&s_mux);
+        if(!active) break;
+        vTaskDelay(pdMS_TO_TICKS(1));
+    }
+}
+
 void recorderReset() {
     portENTER_CRITICAL(&s_mux);
     if(s_task || s_startPending) {
@@ -345,6 +356,7 @@ void recorderConfigure(int, uint32_t) {}
 void recorderFeed(const uint8_t*, size_t) {}
 const char* recorderStart(int, uint32_t, uint16_t) { return "REC: SD support is disabled"; }
 void recorderStop() {}
+void recorderWait() {}
 void recorderReset() {}
 
 #endif
