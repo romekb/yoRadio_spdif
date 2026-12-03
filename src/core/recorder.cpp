@@ -30,6 +30,9 @@
 #ifndef REC_STREAM_TIMEOUT_MS
 #define REC_STREAM_TIMEOUT_MS 30000
 #endif
+#ifndef REC_OGG_HEADER_MAX
+#define REC_OGG_HEADER_MAX 65536
+#endif
 
 static uint8_t* s_ring = nullptr;
 static size_t s_capacity = 0;
@@ -50,9 +53,14 @@ static bool s_flacHeaderValid = false;
 static uint8_t s_flacCapture[42] = {0};
 static size_t s_flacCaptureLength = 0;
 static bool s_flacCaptureRejected = false;
-static uint8_t s_flacDiagnostic[42] = {0};
-static size_t s_flacDiagnosticLength = 0;
-static bool s_flacDiagnosticPrinted = false;
+static uint8_t* s_oggHeader = nullptr;
+static size_t s_oggCaptureLength = 0, s_oggParsedLength = 0, s_oggHeaderLength = 0;
+static uint64_t s_oggCaptureStartSeq = 0, s_oggHeaderEndSeq = 0;
+static uint8_t s_oggPacketProbe[16] = {0};
+static size_t s_oggPacketProbeLength = 0;
+static uint16_t s_oggPacketsCompleted = 0, s_oggExpectedPackets = 0;
+static bool s_oggFlacUnknownCount = false, s_oggMode = false;
+static bool s_oggHeaderReady = false, s_oggCaptureFailed = false;
 static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 
 static uint32_t mp3FrameLength(uint32_t h) {
@@ -202,6 +210,115 @@ static bool findFlacStart(uint64_t first, uint64_t limit, uint64_t* found) {
 }
 
 
+static bool ensureOggHeaderBuffer() {
+    if(s_oggHeader) return true;
+    s_oggHeader = (uint8_t*)heap_caps_malloc(REC_OGG_HEADER_MAX, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if(!s_oggHeader) {
+        Serial.println("REC: cannot allocate Ogg header buffer");
+        return false;
+    }
+    return true;
+}
+
+static void resetOggCapture() {
+    s_oggCaptureLength = s_oggParsedLength = s_oggHeaderLength = 0;
+    s_oggCaptureStartSeq = s_oggHeaderEndSeq = 0;
+    s_oggPacketProbeLength = 0;
+    s_oggPacketsCompleted = s_oggExpectedPackets = 0;
+    s_oggFlacUnknownCount = false;
+    s_oggHeaderReady = s_oggCaptureFailed = false;
+    memset(s_oggPacketProbe, 0, sizeof(s_oggPacketProbe));
+}
+
+static void observeOggData(const uint8_t* data, size_t length, uint64_t sequenceStart) {
+    if(!data || !length || s_oggHeaderReady || s_oggCaptureFailed) return;
+    if(!ensureOggHeaderBuffer()) { s_oggCaptureFailed = true; return; }
+    if(!s_oggCaptureLength) s_oggCaptureStartSeq = sequenceStart;
+    if(length > REC_OGG_HEADER_MAX - s_oggCaptureLength) {
+        s_oggCaptureFailed = true;
+        Serial.println("REC: Ogg headers exceed capture limit");
+        return;
+    }
+    memcpy(s_oggHeader + s_oggCaptureLength, data, length);
+    s_oggCaptureLength += length;
+
+    while(s_oggParsedLength + 27 <= s_oggCaptureLength) {
+        const size_t page = s_oggParsedLength;
+        if(memcmp(s_oggHeader + page, "OggS", 4) != 0 || s_oggHeader[page + 4] != 0) {
+            s_oggCaptureFailed = true;
+            Serial.println("REC: invalid Ogg page while capturing headers");
+            return;
+        }
+        const uint8_t segments = s_oggHeader[page + 26];
+        const size_t tableEnd = page + 27 + segments;
+        if(tableEnd > s_oggCaptureLength) return;
+        size_t payloadLength = 0;
+        for(uint8_t i = 0; i < segments; ++i) payloadLength += s_oggHeader[page + 27 + i];
+        const size_t pageEnd = tableEnd + payloadLength;
+        if(pageEnd > s_oggCaptureLength) return;
+
+        size_t payloadPos = tableEnd;
+        for(uint8_t i = 0; i < segments; ++i) {
+            const uint8_t lace = s_oggHeader[page + 27 + i];
+            const size_t copyLength = (lace < sizeof(s_oggPacketProbe) - s_oggPacketProbeLength)
+                                    ? lace : sizeof(s_oggPacketProbe) - s_oggPacketProbeLength;
+            if(copyLength) {
+                memcpy(s_oggPacketProbe + s_oggPacketProbeLength, s_oggHeader + payloadPos, copyLength);
+                s_oggPacketProbeLength += copyLength;
+            }
+            payloadPos += lace;
+            if(lace < 255) {
+                ++s_oggPacketsCompleted;
+                if(s_oggPacketsCompleted == 1) {
+                    if(s_oggPacketProbeLength >= 8 && memcmp(s_oggPacketProbe, "OpusHead", 8) == 0) {
+                        s_oggExpectedPackets = 2;
+                    } else if(s_oggPacketProbeLength >= 7 && s_oggPacketProbe[0] == 1 &&
+                              memcmp(s_oggPacketProbe + 1, "vorbis", 6) == 0) {
+                        s_oggExpectedPackets = 3;
+                    } else if(s_oggPacketProbeLength >= 9 && s_oggPacketProbe[0] == 0x7F &&
+                              memcmp(s_oggPacketProbe + 1, "FLAC", 4) == 0) {
+                        uint16_t following = ((uint16_t)s_oggPacketProbe[7] << 8) | s_oggPacketProbe[8];
+                        if(following) s_oggExpectedPackets = (uint16_t)(following + 1);
+                        else s_oggFlacUnknownCount = true;
+                    } else {
+                        s_oggCaptureFailed = true;
+                        Serial.println("REC: unsupported Ogg identification packet");
+                        return;
+                    }
+                } else if(s_oggFlacUnknownCount && s_oggPacketProbeLength &&
+                          (s_oggPacketProbe[0] & 0x80)) {
+                    s_oggExpectedPackets = s_oggPacketsCompleted;
+                }
+                s_oggPacketProbeLength = 0;
+            }
+        }
+        s_oggParsedLength = pageEnd;
+        if(s_oggExpectedPackets && s_oggPacketsCompleted >= s_oggExpectedPackets) {
+            s_oggHeaderLength = pageEnd;
+            s_oggHeaderEndSeq = s_oggCaptureStartSeq + pageEnd;
+            portENTER_CRITICAL(&s_mux);
+            s_oggHeaderReady = true;
+            portEXIT_CRITICAL(&s_mux);
+            return;
+        }
+    }
+}
+
+static bool findOggStart(uint64_t first, uint64_t limit, uint64_t* found) {
+    if(limit < first + 28) return false;
+    for(uint64_t p = first; p + 28 <= limit; ++p) {
+        if(ringByte(p) != 'O' || ringByte(p + 1) != 'g' ||
+           ringByte(p + 2) != 'g' || ringByte(p + 3) != 'S' ||
+           ringByte(p + 4) != 0) continue;
+        uint8_t segments = ringByte(p + 26);
+        if(p + 27 + segments > limit) continue;
+        uint64_t pageLength = 27 + segments;
+        for(uint8_t i = 0; i < segments; ++i) pageLength += ringByte(p + 27 + i);
+        if(p + pageLength <= limit) { *found = p; return true; }
+    }
+    return false;
+}
+
 static void resetRingLocked() {
     s_writeSeq = 0;
     s_readSeq = 0;
@@ -214,7 +331,12 @@ static void recorderTask(void* parameter) {
     char path[80];
     time_t now = time(nullptr);
     struct tm tmNow;
-    const char* extension = (s_codec == 2) ? "mp3" : ((s_codec == 3) ? "aac" : "flac");
+    const bool oggRecording = s_oggMode;
+    const size_t oggHeaderLength = s_oggHeaderLength;
+    const char* extension = (s_codec == 2) ? "mp3" :
+                            ((s_codec == 3) ? "aac" :
+                            ((s_codec == 7) ? "opus" :
+                            ((s_codec == 9) ? "ogg" : (oggRecording ? "oga" : "flac"))));
     if(now < 1700000000 || !localtime_r(&now, &tmNow)) {
         Serial.println("REC: system time is not set");
         goto task_exit;
@@ -236,7 +358,15 @@ static void recorderTask(void* parameter) {
         Serial.println("REC: cannot create output file");
         goto task_exit;
     }
-    if(s_codec == 5) {
+    if(oggRecording) {
+        size_t written = file.write(s_oggHeader, oggHeaderLength);
+        if(written != oggHeaderLength) {
+            Serial.println("REC: cannot write Ogg headers");
+            file.close();
+            sdman.remove(path);
+            goto task_exit;
+        }
+    } else if(s_codec == 5) {
         size_t written = file.write(s_flacHeader, sizeof(s_flacHeader));
         if(written != sizeof(s_flacHeader)) {
             Serial.println("REC: cannot write FLAC header");
@@ -257,13 +387,17 @@ static void recorderTask(void* parameter) {
             limit = s_writeSeq;
             oldest = (limit > s_capacity) ? limit - s_capacity : 0;
             portEXIT_CRITICAL(&s_mux);
-            if(s_codec == 2) syncFound = findMp3Start(oldest, limit, &startSeq);
+            if(oggRecording) {
+                uint64_t searchFrom = (oldest > s_oggHeaderEndSeq) ? oldest : s_oggHeaderEndSeq;
+                syncFound = findOggStart(searchFrom, limit, &startSeq);
+            } else if(s_codec == 2) syncFound = findMp3Start(oldest, limit, &startSeq);
             else if(s_codec == 3) syncFound = findAacStart(oldest, limit, &startSeq);
             else syncFound = findFlacStart(oldest, limit, &startSeq);
             if(!syncFound) vTaskDelay(pdMS_TO_TICKS(20));
         }
         if(!syncFound) {
-            if(s_codec == 2) Serial.println("REC: MP3 frame sync not found in buffer");
+            if(oggRecording) Serial.println("REC: Ogg page not found in buffer");
+            else if(s_codec == 2) Serial.println("REC: MP3 frame sync not found in buffer");
             else if(s_codec == 3) Serial.println("REC: AAC ADTS frame sync not found in buffer");
             else Serial.println("REC: FLAC frame sync not found in buffer");
             file.close();
@@ -337,15 +471,19 @@ task_exit:
         s_flacHeaderValid = false;
         s_flacCaptureLength = 0;
         s_flacCaptureRejected = false;
-        s_flacDiagnosticLength = 0;
-        s_flacDiagnosticPrinted = false;
+        s_oggMode = false;
+        resetOggCapture();
     }
     portEXIT_CRITICAL(&s_mux);
     vTaskDelete(nullptr);
 }
 
 void recorderConfigure(int codec, uint32_t bitrate) {
-    if((codec != 2 && codec != 3 && codec != 5) || !bitrate) return;
+    if((codec != 2 && codec != 3 && codec != 5 && codec != 7 && codec != 9) || !bitrate) return;
+    if(codec == 7 || codec == 9) {
+        s_oggMode = true;
+        if(!ensureOggHeaderBuffer()) return;
+    }
     if(bitrate < 1000) bitrate *= 1000;
     portENTER_CRITICAL(&s_mux);
     if(s_ring && s_codec == codec) {
@@ -408,29 +546,20 @@ void recorderSetFlacStreamInfo(const uint8_t* streamInfo, size_t length) {
 void recorderObserveFlacData(const uint8_t* data, size_t length) {
     if(!data || !length) return;
     uint8_t streamInfo[34];
-    uint8_t diagnostic[42];
     bool streamInfoReady = false;
-    bool diagnosticReady = false;
 
     portENTER_CRITICAL(&s_mux);
-    if(!s_flacDiagnosticPrinted) {
-        size_t diagnosticCopy = sizeof(s_flacDiagnostic) - s_flacDiagnosticLength;
-        if(diagnosticCopy > length) diagnosticCopy = length;
-        memcpy(s_flacDiagnostic + s_flacDiagnosticLength, data, diagnosticCopy);
-        s_flacDiagnosticLength += diagnosticCopy;
-        if(s_flacDiagnosticLength == sizeof(s_flacDiagnostic)) {
-            memcpy(diagnostic, s_flacDiagnostic, sizeof(diagnostic));
-            s_flacDiagnosticPrinted = true;
-            diagnosticReady = true;
-        }
-    }
     if(!s_flacHeaderValid && !s_flacCaptureRejected) {
         size_t copyLength = sizeof(s_flacCapture) - s_flacCaptureLength;
         if(copyLength > length) copyLength = length;
         memcpy(s_flacCapture + s_flacCaptureLength, data, copyLength);
         s_flacCaptureLength += copyLength;
 
-        if(s_flacCaptureLength >= 4 && memcmp(s_flacCapture, "fLaC", 4) != 0) {
+        if(s_flacCaptureLength >= 4 && memcmp(s_flacCapture, "OggS", 4) == 0) {
+            s_oggMode = true;
+            s_flacCaptureRejected = true;
+            ensureOggHeaderBuffer();
+        } else if(s_flacCaptureLength >= 4 && memcmp(s_flacCapture, "fLaC", 4) != 0) {
             s_flacCaptureRejected = true;
         } else if(s_flacCaptureLength >= 8) {
             uint8_t blockType = s_flacCapture[4] & 0x7F;
@@ -447,18 +576,24 @@ void recorderObserveFlacData(const uint8_t* data, size_t length) {
     }
     portEXIT_CRITICAL(&s_mux);
 
-    if(diagnosticReady) {
-        char hex[sizeof(diagnostic) * 3 + 1];
-        for(size_t i = 0; i < sizeof(diagnostic); ++i)
-            snprintf(hex + i * 3, 4, "%02X ", diagnostic[i]);
-        hex[sizeof(hex) - 1] = '\0';
-        Serial.printf("REC: FLAC first 42 bytes: %s\n", hex);
-    }
     if(streamInfoReady) recorderSetFlacStreamInfo(streamInfo, sizeof(streamInfo));
 }
 
 void recorderFeed(const uint8_t* data, size_t length) {
     if(!data || !length) return;
+    uint64_t sequenceStart;
+    int codec;
+    portENTER_CRITICAL(&s_mux);
+    sequenceStart = s_writeSeq;
+    codec = s_codec;
+    bool accepting = s_ring && s_acceptData;
+    portEXIT_CRITICAL(&s_mux);
+    if(!accepting) return;
+    if(codec == 5 && !s_oggMode && length >= 4 && memcmp(data, "OggS", 4) == 0) {
+        s_oggMode = true;
+        ensureOggHeaderBuffer();
+    }
+    if(s_oggMode) observeOggData(data, length, sequenceStart);
     portENTER_CRITICAL(&s_mux);
     if(s_ring && s_acceptData) {
         size_t pos = (size_t)(s_writeSeq % s_capacity);
@@ -473,8 +608,12 @@ void recorderFeed(const uint8_t* data, size_t length) {
 }
 
 const char* recorderStart(int codec, uint32_t bitrate, uint16_t station) {
-    if(codec != 2 && codec != 3 && codec != 5) return "REC: not yet implemented for this format";
-    if(codec == 5 && !s_flacHeaderValid) return "REC: FLAC stream header is not ready";
+    if(codec != 2 && codec != 3 && codec != 5 && codec != 7 && codec != 9)
+        return "REC: not yet implemented for this format";
+    if(s_oggMode && (!s_oggHeaderReady || s_oggCaptureFailed))
+        return "REC: Ogg stream headers are not ready";
+    if(codec == 5 && !s_oggMode && !s_flacHeaderValid)
+        return "REC: FLAC stream header is not ready";
     if(!sdman.ready && !sdman.start()) return "REC: SD card mount failed";
     if(!s_ring) recorderConfigure(codec, bitrate);
     if(!s_ring) return "REC: bitrate not ready or PSRAM allocation failed";
@@ -531,8 +670,8 @@ void recorderReset() {
         s_flacHeaderValid = false;
         s_flacCaptureLength = 0;
         s_flacCaptureRejected = false;
-        s_flacDiagnosticLength = 0;
-        s_flacDiagnosticPrinted = false;
+        s_oggMode = false;
+        resetOggCapture();
         s_acceptData = false;
     }
     portEXIT_CRITICAL(&s_mux);
