@@ -401,7 +401,12 @@ static bool recorderWriteOggFlacPages(File& file) {
         } else if(available) {
             waitForData = true;
         }
-        stopNow = s_stopRequested && (s_readSeq == s_writeSeq);
+        if(s_stopRequested && !pageLength) {
+            s_readSeq = s_writeSeq;
+            stopNow = true;
+        } else {
+            stopNow = s_stopRequested && (s_readSeq == s_writeSeq);
+        }
         if(!pageLength && !stopNow && success) waitForData = true;
         portEXIT_CRITICAL(&s_mux);
         if(!success) {
