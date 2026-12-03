@@ -1494,6 +1494,7 @@ int Audio::read_FLAC_Header(uint8_t *data, size_t len) {
     if(m_controlCounter == FLAC_SINFO) { /* Stream info block */
         size_t l = bigEndian(data, 3);
         vTaskDelay(2);
+        if(getDatamode() == AUDIO_DATA && l == 34) recorderSetFlacStreamInfo(data + 3, 34);
         m_flacMaxBlockSize = bigEndian(data + 5, 2);
         AUDIO_INFO("FLAC maxBlockSize: %u", m_flacMaxBlockSize);
         vTaskDelay(2);
@@ -3474,8 +3475,10 @@ void Audio::playAudioData(){
     }
     else {
         if(bytesDecoded > 0) {
-            if((m_codec == CODEC_MP3 || m_codec == CODEC_AAC) && getDatamode() == AUDIO_DATA) {
+            if((m_codec == CODEC_MP3 || m_codec == CODEC_AAC || m_codec == CODEC_FLAC) && getDatamode() == AUDIO_DATA) {
                 uint32_t recorderBitrate = getBitRate();
+                if(!recorderBitrate && m_codec == CODEC_FLAC)
+                    recorderBitrate = getSampleRate() * getBitsPerSample() * getChannels();
                 if(recorderBitrate) recorderConfigure(m_codec, recorderBitrate);
                 recorderFeed(decoderInput, (size_t)bytesDecoded);
             }

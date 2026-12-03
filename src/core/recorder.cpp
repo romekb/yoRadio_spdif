@@ -45,6 +45,8 @@ static bool s_stopRequested = false;
 static bool s_resetPending = false;
 static bool s_startPending = false;
 static bool s_failed = false;
+static uint8_t s_flacHeader[42] = {0};
+static bool s_flacHeaderValid = false;
 static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 
 static uint32_t mp3FrameLength(uint32_t h) {
@@ -137,6 +139,63 @@ static bool findAacStart(uint64_t first, uint64_t limit, uint64_t* found) {
     return false;
 }
 
+static uint8_t flacCrc8(const uint8_t* data, size_t length) {
+    uint8_t crc = 0;
+    for(size_t i = 0; i < length; ++i) {
+        crc ^= data[i];
+        for(uint8_t bit = 0; bit < 8; ++bit)
+            crc = (crc & 0x80) ? (uint8_t)((crc << 1) ^ 0x07) : (uint8_t)(crc << 1);
+    }
+    return crc;
+}
+
+static bool validFlacFrameHeader(uint64_t seq, uint64_t limit) {
+    uint8_t header[16];
+    size_t available = (size_t)((limit - seq) > sizeof(header) ? sizeof(header) : (limit - seq));
+    if(available < 6) return false;
+    for(size_t i = 0; i < available; ++i) header[i] = ringByte(seq + i);
+    if(header[0] != 0xFF || (header[1] & 0xFE) != 0xF8) return false;
+    uint8_t blockCode = header[2] >> 4;
+    uint8_t rateCode = header[2] & 0x0F;
+    uint8_t channelAssignment = header[3] >> 4;
+    uint8_t sampleSize = (header[3] >> 1) & 7;
+    if(!blockCode || rateCode == 15 || channelAssignment > 10 || sampleSize == 3 || sampleSize == 7 || (header[3] & 1)) return false;
+
+    size_t pos = 4;
+    uint8_t first = header[pos++];
+    uint8_t utfLength;
+    if((first & 0x80) == 0) utfLength = 1;
+    else if((first & 0xE0) == 0xC0) utfLength = 2;
+    else if((first & 0xF0) == 0xE0) utfLength = 3;
+    else if((first & 0xF8) == 0xF0) utfLength = 4;
+    else if((first & 0xFC) == 0xF8) utfLength = 5;
+    else if((first & 0xFE) == 0xFC) utfLength = 6;
+    else if(first == 0xFE) utfLength = 7;
+    else return false;
+    if(pos + utfLength - 1 > available) return false;
+    for(uint8_t i = 1; i < utfLength; ++i)
+        if((header[pos++] & 0xC0) != 0x80) return false;
+
+    if(blockCode == 6) ++pos;
+    else if(blockCode == 7) pos += 2;
+    if(rateCode == 12) ++pos;
+    else if(rateCode == 13 || rateCode == 14) pos += 2;
+    if(pos >= available || pos >= sizeof(header)) return false;
+    return flacCrc8(header, pos) == header[pos];
+}
+
+static bool findFlacStart(uint64_t first, uint64_t limit, uint64_t* found) {
+    if(limit < first + 8) return false;
+    for(uint64_t p = first; p + 8 <= limit; ++p) {
+        if(ringByte(p) == 0xFF && validFlacFrameHeader(p, limit)) {
+            *found = p;
+            return true;
+        }
+    }
+    return false;
+}
+
+
 static void resetRingLocked() {
     s_writeSeq = 0;
     s_readSeq = 0;
@@ -149,7 +208,7 @@ static void recorderTask(void* parameter) {
     char path[80];
     time_t now = time(nullptr);
     struct tm tmNow;
-    const char* extension = (s_codec == 2) ? "mp3" : "aac";
+    const char* extension = (s_codec == 2) ? "mp3" : ((s_codec == 3) ? "aac" : "flac");
     if(now < 1700000000 || !localtime_r(&now, &tmNow)) {
         Serial.println("REC: system time is not set");
         goto task_exit;
@@ -171,6 +230,15 @@ static void recorderTask(void* parameter) {
         Serial.println("REC: cannot create output file");
         goto task_exit;
     }
+    if(s_codec == 5) {
+        size_t written = file.write(s_flacHeader, sizeof(s_flacHeader));
+        if(written != sizeof(s_flacHeader)) {
+            Serial.println("REC: cannot write FLAC header");
+            file.close();
+            sdman.remove(path);
+            goto task_exit;
+        }
+    }
 
     {
         uint32_t startedAt = millis();
@@ -183,12 +251,15 @@ static void recorderTask(void* parameter) {
             limit = s_writeSeq;
             oldest = (limit > s_capacity) ? limit - s_capacity : 0;
             portEXIT_CRITICAL(&s_mux);
-            syncFound = (s_codec == 2) ? findMp3Start(oldest, limit, &startSeq) :
-                        findAacStart(oldest, limit, &startSeq);
+            if(s_codec == 2) syncFound = findMp3Start(oldest, limit, &startSeq);
+            else if(s_codec == 3) syncFound = findAacStart(oldest, limit, &startSeq);
+            else syncFound = findFlacStart(oldest, limit, &startSeq);
             if(!syncFound) vTaskDelay(pdMS_TO_TICKS(20));
         }
         if(!syncFound) {
-            Serial.println(s_codec == 2 ? "REC: MP3 frame sync not found in buffer" : "REC: AAC ADTS frame sync not found in buffer");
+            if(s_codec == 2) Serial.println("REC: MP3 frame sync not found in buffer");
+            else if(s_codec == 3) Serial.println("REC: AAC ADTS frame sync not found in buffer");
+            else Serial.println("REC: FLAC frame sync not found in buffer");
             file.close();
             sdman.remove(path);
             goto task_exit;
@@ -257,13 +328,14 @@ task_exit:
         resetRingLocked();
         s_resetPending = false;
         s_acceptData = false;
+        s_flacHeaderValid = false;
     }
     portEXIT_CRITICAL(&s_mux);
     vTaskDelete(nullptr);
 }
 
 void recorderConfigure(int codec, uint32_t bitrate) {
-    if((codec != 2 && codec != 3) || !bitrate) return;
+    if((codec != 2 && codec != 3 && codec != 5) || !bitrate) return;
     if(bitrate < 1000) bitrate *= 1000;
     portENTER_CRITICAL(&s_mux);
     if(s_ring && s_codec == codec) {
@@ -306,6 +378,22 @@ void recorderConfigure(int codec, uint32_t bitrate) {
     if(buffer) heap_caps_free(buffer);
 }
 
+void recorderSetFlacStreamInfo(const uint8_t* streamInfo, size_t length) {
+    if(!streamInfo || length != 34) return;
+    portENTER_CRITICAL(&s_mux);
+    memcpy(s_flacHeader, "fLaC", 4);
+    s_flacHeader[4] = 0x80;
+    s_flacHeader[5] = 0;
+    s_flacHeader[6] = 0;
+    s_flacHeader[7] = 34;
+    memcpy(s_flacHeader + 8, streamInfo, 34);
+    s_flacHeader[8 + 13] &= 0xF0;
+    memset(s_flacHeader + 8 + 14, 0, 4);
+    memset(s_flacHeader + 8 + 18, 0, 16);
+    s_flacHeaderValid = true;
+    portEXIT_CRITICAL(&s_mux);
+}
+
 void recorderFeed(const uint8_t* data, size_t length) {
     if(!data || !length) return;
     portENTER_CRITICAL(&s_mux);
@@ -322,7 +410,8 @@ void recorderFeed(const uint8_t* data, size_t length) {
 }
 
 const char* recorderStart(int codec, uint32_t bitrate, uint16_t station) {
-    if(codec != 2 && codec != 3) return "REC: not yet implemented for this format";
+    if(codec != 2 && codec != 3 && codec != 5) return "REC: not yet implemented for this format";
+    if(codec == 5 && !s_flacHeaderValid) return "REC: FLAC stream header is not ready";
     if(!sdman.ready && !sdman.start()) return "REC: SD card mount failed";
     if(!s_ring) recorderConfigure(codec, bitrate);
     if(!s_ring) return "REC: bitrate not ready or PSRAM allocation failed";
@@ -376,6 +465,7 @@ void recorderReset() {
         resetRingLocked();
         s_codec = 0;
         s_bitrate = 0;
+        s_flacHeaderValid = false;
         s_acceptData = false;
     }
     portEXIT_CRITICAL(&s_mux);
@@ -385,6 +475,7 @@ void recorderReset() {
 
 void recorderConfigure(int, uint32_t) {}
 void recorderFeed(const uint8_t*, size_t) {}
+void recorderSetFlacStreamInfo(const uint8_t*, size_t) {}
 const char* recorderStart(int, uint32_t, uint16_t) { return "REC: SD support is disabled"; }
 void recorderStop() {}
 void recorderWait() {}
