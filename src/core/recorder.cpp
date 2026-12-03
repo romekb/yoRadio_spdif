@@ -577,7 +577,9 @@ void recorderObserveFlacData(const uint8_t* data, size_t length) {
     }
     portEXIT_CRITICAL(&s_mux);
 
-    if(oggDetected) ensureOggHeaderBuffer();
+    if(oggDetected) {
+        if(ensureOggHeaderBuffer()) recorderConfigure(5, 1000000);
+    }
     if(streamInfoReady) recorderSetFlacStreamInfo(streamInfo, sizeof(streamInfo));
 }
 
