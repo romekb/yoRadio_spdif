@@ -214,6 +214,7 @@ void Telnet::printHeapFragmentationInfo(uint8_t id){
 }
 void Telnet::on_input(const char* str, uint8_t clientId) {
   if (strlen(str) == 0) return;
+#ifdef ENABLE_CPU_STATISTIC
   if (strcmp(str, "cpu") == 0 || strcmp(str, "sys.cpu") == 0) {
     int load0 = cpuStatsGetLoad(0);
     if (load0 >= 0) printf(clientId, "CPU CORE 0: %d%%\n", load0);
@@ -226,6 +227,7 @@ void Telnet::on_input(const char* str, uint8_t clientId) {
     printf(clientId, "> ");
     return;
   }
+#endif
   if (strcmp(str, "recstart") == 0) {
     if(network.status != CONNECTED || player.status() != PLAYING) {
       printf(clientId, "REC: no active web stream\n> ");
