@@ -179,8 +179,15 @@ void Config::changeMode(int newmode){
       return;
     }
   }
-  // Rebuild a stale SD playlist only after switching away from WEB.
+  // Show the SD change screen before rebuilding so the indexer can update its file counter.
   if(targetSD && (config.store._reserved & SD_PLAYLIST_DIRTY_FLAG)) {
+    display.putRequest(NEWMODE, SDCHANGE);
+    #ifdef NETSERVER_LOOP1
+    while(display.mode()!=SDCHANGE)
+      delay(10);
+    #else
+    delay(50);
+    #endif
     Serial.println("##[SD]# Rebuilding playlist after recording");
     sdman.indexSDPlaylist();
     if(sdman.exists(PLAYLIST_SD_PATH) && sdman.exists(INDEX_SD_PATH)) {
