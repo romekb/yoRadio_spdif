@@ -18,6 +18,7 @@
  *   rate: sampling rate, 44100Hz, 48000Hz etc.
  */ 
 void spdif_init(int rate);
+void spdif_stop();
 
 /*
  * Queue one 16-bit stereo PCM frame for the asynchronous S/PDIF transmitter.
