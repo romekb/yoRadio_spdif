@@ -149,17 +149,22 @@ void Config::changeMode(int newmode){
   if(getMode()==PM_SDCARD) {
     sdResumePos = player.getFilePos();
   }
-  if(network.status==SOFT_AP || display.mode()==LOST){
-    saveValue(&store.play_mode, static_cast<uint8_t>(PM_SDCARD));
-    delay(50);
-    ESP.restart();
-  }
   // Resolve the target mode before touching the SD card. FTP may have
   // mounted it while WEB playback is active, so sdman.ready alone does not
   // mean it is safe to switch the player to SD mode.
   const bool targetSD = (newmode < 0 || newmode > MAX_PLAY_MODE)
                           ? (getMode() != PM_SDCARD)
                           : (newmode == PM_SDCARD);
+  // Stop REC completely before stopping playback or rebuilding the SD index.
+  if(targetSD) {
+    recorderStop();
+    recorderWait();
+  }
+  if(network.status==SOFT_AP || display.mode()==LOST){
+    saveValue(&store.play_mode, static_cast<uint8_t>(PM_SDCARD));
+    delay(50);
+    ESP.restart();
+  }
   bool playerStoppedForSD = false;
   if(targetSD && pir && (!sdman.ready || getMode() != PM_SDCARD)) {
     player.sendCommand({PR_STOP, 0});
@@ -173,11 +178,6 @@ void Config::changeMode(int newmode){
       sdman.stop();
       return;
     }
-  }
-  // Ensure the recorder has closed its file before touching the SD index.
-  if(targetSD) {
-    recorderStop();
-    recorderWait();
   }
   // Rebuild a stale SD playlist only after switching away from WEB.
   if(targetSD && (config.store._reserved & SD_PLAYLIST_DIRTY_FLAG)) {
