@@ -82,6 +82,8 @@ function onMessage(event) {
       generatePlaylist(`http://${hostname}/data/playlist.csv`+"?"+new Date().getTime());
       // Add hiding elements with modeweb class in SD mode
       classEach('modeweb', function(el){ el.classList.toggle('hidden', modesd); });
+      const recbutton = getId('recbutton');
+      if(recbutton) recbutton.classList.toggle('hidden', modesd);
       return;
     }
     if(typeof data.sdinit !== 'undefined') {
