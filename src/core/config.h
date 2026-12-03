@@ -71,6 +71,8 @@ struct theme_t {
   uint16_t plcurrentfill;
   uint16_t playlist[5];
 };
+#define SD_PLAYLIST_DIRTY_FLAG 0x0001
+
 struct config_t
 {
   uint16_t  config_set; //must be 4262
