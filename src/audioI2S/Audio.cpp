@@ -1494,7 +1494,7 @@ int Audio::read_FLAC_Header(uint8_t *data, size_t len) {
     if(m_controlCounter == FLAC_SINFO) { /* Stream info block */
         size_t l = bigEndian(data, 3);
         vTaskDelay(2);
-        if(getDatamode() == AUDIO_DATA && l == 34) recorderSetFlacStreamInfo(data + 3, 34);
+        if(l == 34) recorderSetFlacStreamInfo(data + 3, 34);
         m_flacMaxBlockSize = bigEndian(data + 5, 2);
         AUDIO_INFO("FLAC maxBlockSize: %u", m_flacMaxBlockSize);
         vTaskDelay(2);
