@@ -356,16 +356,21 @@ bool spdif_write(int16_t smp[2]) {
 
     for (;;) {
         bool queued = false;
+        bool stopped = false;
         portENTER_CRITICAL(&spdif_queue_mux);
-        uint16_t next = (spdif_write_index + 1) % SPDIF_QUEUE_SAMPLES;
-        if (next != spdif_read_index) {
-            spdif_samples[spdif_write_index][0] = smp[0];
-            spdif_samples[spdif_write_index][1] = smp[1];
-            spdif_write_index = next;
-            queued = true;
+        stopped = spdif_stop_requested || spdif_task_stopped;
+        if (!stopped) {
+            uint16_t next = (spdif_write_index + 1) % SPDIF_QUEUE_SAMPLES;
+            if (next != spdif_read_index) {
+                spdif_samples[spdif_write_index][0] = smp[0];
+                spdif_samples[spdif_write_index][1] = smp[1];
+                spdif_write_index = next;
+                queued = true;
+            }
         }
         portEXIT_CRITICAL(&spdif_queue_mux);
 
+        if (stopped) return false;
         if (queued) return true;
         vTaskDelay(1);
     }
