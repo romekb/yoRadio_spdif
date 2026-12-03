@@ -32,6 +32,10 @@
 #endif
 
 static uint8_t* s_ring = nullptr;
+static uint8_t s_adifPrefix[4096];
+static size_t s_adifPrefixLen = 0;
+static uint64_t s_adifPrefixEndSeq = 0;
+static bool s_adifPrefixValid = false;
 static size_t s_capacity = 0;
 static uint64_t s_writeSeq = 0;
 static uint64_t s_readSeq = 0;
@@ -137,10 +141,25 @@ static bool findAacStart(uint64_t first, uint64_t limit, uint64_t* found) {
     return false;
 }
 
+static bool findAdifStart(uint64_t first, uint64_t limit, uint64_t* found) {
+    if(limit < first + 8) return false;
+    for(uint64_t p = first; p + 8 <= limit; ++p) {
+        if(ringByte(p) == 'A' && ringByte(p + 1) == 'D' &&
+           ringByte(p + 2) == 'I' && ringByte(p + 3) == 'F') {
+            *found = p;
+            return true;
+        }
+    }
+    return false;
+}
+
 static void resetRingLocked() {
     s_writeSeq = 0;
     s_readSeq = 0;
     s_failed = false;
+    s_adifPrefixLen = 0;
+    s_adifPrefixEndSeq = 0;
+    s_adifPrefixValid = false;
 }
 
 static void recorderTask(void* parameter) {
@@ -176,6 +195,22 @@ static void recorderTask(void* parameter) {
         uint32_t startedAt = millis();
         bool syncFound = false;
         uint64_t startSeq = 0;
+        if(s_codec == 3 && s_adifPrefixValid && s_adifPrefixLen) {
+            if(file.write(s_adifPrefix, s_adifPrefixLen) != s_adifPrefixLen) {
+                Serial.println("REC: ADIF header write error");
+                file.close();
+                sdman.remove(path);
+                goto task_exit;
+            }
+            uint64_t limit;
+            uint64_t oldest;
+            portENTER_CRITICAL(&s_mux);
+            limit = s_writeSeq;
+            oldest = (limit > s_capacity) ? limit - s_capacity : 0;
+            startSeq = (oldest > s_adifPrefixEndSeq) ? oldest : s_adifPrefixEndSeq;
+            portEXIT_CRITICAL(&s_mux);
+            syncFound = true;
+        }
         while(!syncFound && millis() - startedAt < 5000) {
             uint64_t limit;
             uint64_t oldest;
@@ -184,11 +219,11 @@ static void recorderTask(void* parameter) {
             oldest = (limit > s_capacity) ? limit - s_capacity : 0;
             portEXIT_CRITICAL(&s_mux);
             syncFound = (s_codec == 2) ? findMp3Start(oldest, limit, &startSeq) :
-                        findAacStart(oldest, limit, &startSeq);
+                        (findAdifStart(oldest, limit, &startSeq) || findAacStart(oldest, limit, &startSeq));
             if(!syncFound) vTaskDelay(pdMS_TO_TICKS(20));
         }
         if(!syncFound) {
-            Serial.println(s_codec == 2 ? "REC: MP3 frame sync not found in buffer" : "REC: AAC ADTS frame sync not found in buffer");
+            Serial.println(s_codec == 2 ? "REC: MP3 frame sync not found in buffer" : "REC: AAC ADTS/ADIF start not found in buffer");
             file.close();
             sdman.remove(path);
             goto task_exit;
@@ -315,6 +350,13 @@ void recorderFeed(const uint8_t* data, size_t length) {
         if(firstPart > s_capacity - pos) firstPart = s_capacity - pos;
         memcpy(s_ring + pos, data, firstPart);
         if(length > firstPart) memcpy(s_ring, data + firstPart, length - firstPart);
+        if(s_codec == 3 && !s_adifPrefixValid && length >= 8 &&
+           data[0] == 'A' && data[1] == 'D' && data[2] == 'I' && data[3] == 'F') {
+            s_adifPrefixLen = (length > sizeof(s_adifPrefix)) ? sizeof(s_adifPrefix) : length;
+            memcpy(s_adifPrefix, data, s_adifPrefixLen);
+            s_adifPrefixEndSeq = s_writeSeq + s_adifPrefixLen;
+            s_adifPrefixValid = true;
+        }
         s_writeSeq += length;
         s_lastFeedMs = millis();
     }
