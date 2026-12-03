@@ -3,7 +3,7 @@
 #include "common.h"
 
 #if IR_PIN!=255
-enum : uint8_t {IR_PWR, IR_UP, IR_MUTE, IR_PREV, IR_PLAY, IR_NEXT, IR_DOWN, IR_1, IR_2, IR_3, IR_4, IR_5, IR_6, IR_7, IR_8, IR_9, IR_AST, IR_0, IR_HASH };
+enum : uint8_t {IR_PWR, IR_UP, IR_MUTE, IR_PREV, IR_PLAY, IR_NEXT, IR_DOWN, IR_1, IR_2, IR_3, IR_4, IR_5, IR_6, IR_7, IR_8, IR_9, IR_AST, IR_0, IR_HASH, IR_REC };
 #endif
 
 boolean checklpdelay(int m, unsigned long &tstamp);

@@ -57,7 +57,7 @@ constexpr uint8_t nrOfButtons = sizeof(button) / sizeof(button[0]);
   #include "touchscreen.h"
   TouchScreen touchscreen;
 #endif
-#if SPDIF_OUT!=255
+#if SPDIF_OUT!=255 || IR_PIN!=255
   #include "commandhandler.h"
 #endif  
 
@@ -292,7 +292,7 @@ void irLoop() {
           break;
         }
     }
-    for(int target=0; target<19; target++){
+    for(int target=0; target<20; target++){
       for(int j=0; j<3; j++){
         if(config.ircodes.irVals[target][j]==irResults.value){
           //if (network.status != CONNECTED && network.status!=SDREADY && (target!=IR_AST || target!=IR_PWR)) return;
@@ -374,6 +374,10 @@ wkup:
             case IR_DOWN: {
                 controlsEvent(display.mode() == STATIONS ? true : false, 0, true);
                 irVolRepeat = 2;
+                break;
+              }
+            case IR_REC: {
+                cmd.exec("rectoggle", "1");
                 break;
               }
             case IR_HASH: {
