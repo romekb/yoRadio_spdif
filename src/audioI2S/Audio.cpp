@@ -3476,10 +3476,13 @@ void Audio::playAudioData(){
     }
     else {
         if(bytesDecoded > 0) {
-            if((m_codec == CODEC_MP3 || m_codec == CODEC_AAC || m_codec == CODEC_FLAC) && getDatamode() == AUDIO_DATA) {
+            if((m_codec == CODEC_MP3 || m_codec == CODEC_AAC || m_codec == CODEC_FLAC ||
+                m_codec == CODEC_OPUS || m_codec == CODEC_VORBIS) && getDatamode() == AUDIO_DATA) {
                 uint32_t recorderBitrate = getBitRate();
                 if(!recorderBitrate && m_codec == CODEC_FLAC)
                     recorderBitrate = getSampleRate() * getBitsPerSample() * getChannels();
+                if(!recorderBitrate && (m_codec == CODEC_OPUS || m_codec == CODEC_VORBIS))
+                    recorderBitrate = 128000;
                 if(recorderBitrate) recorderConfigure(m_codec, recorderBitrate);
                 recorderFeed(decoderInput, (size_t)bytesDecoded);
             }
