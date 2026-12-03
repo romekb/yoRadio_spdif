@@ -57,6 +57,7 @@ void Config::init() {
   screensaverTicks = 0;
   screensaverPlayingTicks = 0;
   newConfigMode = 0;
+  modeChangePending = false;
   isScreensaver = false;
   memset(tmpBuf, 0, BUFLEN);
   //bootInfo();
