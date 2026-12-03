@@ -6,6 +6,7 @@
 #include "config.h"
 #include "netserver.h"
 #include "player.h"
+#include "recorder.h"
 #include "telnet.h"
 #include "display.h"
 #include "network.h"
@@ -308,6 +309,7 @@ void NetServer::processQueue(){
       case BALANCE:       sprintf (wsBuf, "{\"payload\":[{\"id\": \"balance\", \"value\": %d}]}", config.store.balance); break;
       case SDINIT:        sprintf (wsBuf, "{\"sdinit\": %d}", SDC_CS!=255); break;
       case GETPLAYERMODE: sprintf (wsBuf, "{\"playermode\": \"%s\"}", config.getMode()==PM_SDCARD?"modesd":"modeweb"); break;
+      case RECSTATUS:     sprintf (wsBuf, "{\"recstatus\": %d}", recorderIsRecording() ? 1 : 0); break;
       #ifdef USE_SD
         case CHANGEMODE:    config.changeMode(config.newConfigMode); return; break;
       #endif

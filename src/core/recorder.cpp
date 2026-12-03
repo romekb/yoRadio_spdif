@@ -10,6 +10,7 @@
 #include <time.h>
 #include <string.h>
 #include "config.h"
+#include "netserver.h"
 #include "sdmanager.h"
 
 #ifndef REC_TASK_CORE
@@ -717,6 +718,7 @@ task_exit:
         resetOggCapture();
     }
     portEXIT_CRITICAL(&s_mux);
+    netserver.requestOnChange(RECSTATUS, 0);
     vTaskDelete(nullptr);
 }
 
@@ -892,6 +894,14 @@ void recorderStop() {
     portEXIT_CRITICAL(&s_mux);
 }
 
+bool recorderIsRecording() {
+    bool active;
+    portENTER_CRITICAL(&s_mux);
+    active = (s_task != nullptr) || s_startPending;
+    portEXIT_CRITICAL(&s_mux);
+    return active;
+}
+
 void recorderWait() {
     for(;;) {
         bool active;
@@ -931,6 +941,7 @@ void recorderSetFlacStreamInfo(const uint8_t*, size_t) {}
 void recorderObserveFlacData(const uint8_t*, size_t) {}
 const char* recorderStart(int, uint32_t, uint16_t) { return "REC: SD support is disabled"; }
 void recorderStop() {}
+bool recorderIsRecording() { return false; }
 void recorderWait() {}
 void recorderReset() {}
 

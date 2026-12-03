@@ -68,6 +68,11 @@ function onMessage(event) {
       setTimeout(function(){ window.location.href=data.redirect; }, 4000);
       return;
     }
+    if(typeof data.recstatus !== 'undefined') {
+      const recbutton = getId('recbutton');
+      if(recbutton) recbutton.classList.toggle('active', Number(data.recstatus) !== 0);
+      return;
+    }
     if(typeof data.playermode !== 'undefined') { //Web, SD
       modesd = data.playermode=='modesd';
       classEach('modeitem', function(el){ el.classList.add('hidden') });

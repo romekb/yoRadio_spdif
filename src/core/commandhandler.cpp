@@ -7,6 +7,8 @@
 #include "config.h"
 #include "controls.h"
 #include "telnet.h"
+#include "network.h"
+#include "recorder.h"
 
 #if DSP_MODEL==DSP_DUMMY
 #define DUMMYDISPLAY
