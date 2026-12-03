@@ -326,6 +326,122 @@ static void resetRingLocked() {
     s_failed = false;
 }
 
+static uint32_t oggPageCrc32(const uint8_t* page, size_t length) {
+    uint32_t crc = 0;
+    for(size_t i = 0; i < length; ++i) {
+        uint8_t value = (i >= 22 && i <= 25) ? 0 : page[i];
+        crc ^= (uint32_t)value << 24;
+        for(uint8_t bit = 0; bit < 8; ++bit)
+            crc = (crc & 0x80000000UL) ? (crc << 1) ^ 0x04C11DB7UL : crc << 1;
+    }
+    return crc;
+}
+
+static bool recorderWriteOggFlacPages(File& file) {
+    static const size_t OGG_MAX_PAGE_SIZE = 65307;
+    static const uint64_t OGG_FLAC_FIRST_PAGE_SAMPLES = 16384;
+    uint8_t* page = (uint8_t*)heap_caps_malloc(OGG_MAX_PAGE_SIZE, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if(!page) {
+        Serial.println("REC: cannot allocate Ogg page buffer");
+        return false;
+    }
+
+    bool success = true;
+    bool baseReady = false;
+    uint64_t granuleBase = 0;
+    for(;;) {
+        size_t pageLength = 0;
+        bool stopNow = false;
+        bool waitForData = false;
+        portENTER_CRITICAL(&s_mux);
+        uint64_t available = s_writeSeq - s_readSeq;
+        if(!s_stopRequested && (uint32_t)(millis() - s_lastFeedMs) > REC_STREAM_TIMEOUT_MS)
+            s_stopRequested = true;
+        if(available > s_capacity) {
+            s_failed = true;
+            s_stopRequested = true;
+            success = false;
+        } else if(available >= 27) {
+            uint8_t header[282];
+            size_t pos = (size_t)(s_readSeq % s_capacity);
+            size_t firstPart = 27;
+            if(firstPart > s_capacity - pos) firstPart = s_capacity - pos;
+            memcpy(header, s_ring + pos, firstPart);
+            if(27 > firstPart) memcpy(header + firstPart, s_ring, 27 - firstPart);
+            if(memcmp(header, "OggS", 4) != 0 || header[4] != 0) {
+                success = false;
+            } else {
+                uint8_t segments = header[26];
+                size_t tableLength = 27 + segments;
+                if(available >= tableLength) {
+                    pos = (size_t)(s_readSeq % s_capacity);
+                    firstPart = tableLength;
+                    if(firstPart > s_capacity - pos) firstPart = s_capacity - pos;
+                    memcpy(header, s_ring + pos, firstPart);
+                    if(tableLength > firstPart) memcpy(header + firstPart, s_ring, tableLength - firstPart);
+                    pageLength = tableLength;
+                    for(uint8_t i = 0; i < segments; ++i) pageLength += header[27 + i];
+                    if(pageLength > OGG_MAX_PAGE_SIZE) {
+                        success = false;
+                    } else if(available >= pageLength) {
+                        pos = (size_t)(s_readSeq % s_capacity);
+                        firstPart = pageLength;
+                        if(firstPart > s_capacity - pos) firstPart = s_capacity - pos;
+                        memcpy(page, s_ring + pos, firstPart);
+                        if(pageLength > firstPart) memcpy(page + firstPart, s_ring, pageLength - firstPart);
+                        s_readSeq += pageLength;
+                    } else {
+                        pageLength = 0;
+                        waitForData = true;
+                    }
+                } else {
+                    waitForData = true;
+                }
+            }
+        } else if(available) {
+            waitForData = true;
+        }
+        stopNow = s_stopRequested && (s_readSeq == s_writeSeq);
+        if(!pageLength && !stopNow && success) waitForData = true;
+        portEXIT_CRITICAL(&s_mux);
+        if(!success) {
+            Serial.println("REC: invalid Ogg page or page buffer overflow");
+            break;
+        }
+        if(pageLength) {
+            uint64_t granule = 0;
+            for(uint8_t i = 0; i < 8; ++i)
+                granule |= (uint64_t)page[6 + i] << (8 * i);
+            if(granule != UINT64_MAX) {
+                if(!baseReady) {
+                    granuleBase = (granule >= OGG_FLAC_FIRST_PAGE_SAMPLES)
+                                ? granule - OGG_FLAC_FIRST_PAGE_SAMPLES : 0;
+                    baseReady = true;
+                }
+                granule = (granule >= granuleBase) ? granule - granuleBase : 0;
+                for(uint8_t i = 0; i < 8; ++i)
+                    page[6 + i] = (uint8_t)(granule >> (8 * i));
+                uint32_t crc = oggPageCrc32(page, pageLength);
+                page[22] = (uint8_t)crc;
+                page[23] = (uint8_t)(crc >> 8);
+                page[24] = (uint8_t)(crc >> 16);
+                page[25] = (uint8_t)(crc >> 24);
+            }
+            if(file.write(page, pageLength) != pageLength) {
+                Serial.println("REC: SD write error");
+                success = false;
+                break;
+            }
+            vTaskDelay(pdMS_TO_TICKS(1));
+        } else if(stopNow) {
+            break;
+        } else if(waitForData) {
+            vTaskDelay(pdMS_TO_TICKS(2));
+        }
+    }
+    heap_caps_free(page);
+    return success;
+}
 static void recorderTask(void* parameter) {
     (void)parameter;
     File file;
@@ -413,9 +529,12 @@ static void recorderTask(void* parameter) {
     }
 
     {
-        uint8_t chunk[4096];
         bool writeError = false;
-        for(;;) {
+        if(oggRecording && s_codec == 5) {
+            writeError = !recorderWriteOggFlacPages(file);
+        } else {
+            uint8_t chunk[4096];
+            for(;;) {
             size_t count = 0;
             bool stopNow = false;
             portENTER_CRITICAL(&s_mux);
@@ -446,10 +565,12 @@ static void recorderTask(void* parameter) {
                     writeError = true;
                     break;
                 }
+                vTaskDelay(pdMS_TO_TICKS(1));
             } else if(stopNow) {
                 break;
             } else {
                 vTaskDelay(pdMS_TO_TICKS(2));
+            }
             }
         }
         file.flush();
