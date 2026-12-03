@@ -1,5 +1,9 @@
 #include "Arduino.h"
+#include "options.h"
 #include "cpu_stats.h"
+
+#ifdef ENABLE_CPU_STATISTIC
+
 #include "esp_freertos_hooks.h"
 #include "freertos/FreeRTOS.h"
 
@@ -90,3 +94,7 @@ int cpuStatsGetLoad(uint8_t core) {
 uint8_t cpuStatsCoreCount() {
   return activeCores;
 }
+#else
+void cpuStatsBegin() {}
+void cpuStatsLoop() {}
+#endif
