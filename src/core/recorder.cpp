@@ -129,13 +129,14 @@ static bool findAacStart(uint64_t first, uint64_t limit, uint64_t* found) {
         if(!frameLength || p + frameLength + 7 > limit) continue;
         uint32_t nextHeader = 0;
         if(aacFrameLength(p + frameLength, limit, &nextHeader) &&
-           (header & 0x00FFFFC0UL) == (nextHeader & 0x00FFFFC0UL)) {
+           (header & 0x00FFFDC0UL) == (nextHeader & 0x00FFFFC0UL)) {
             *found = p;
             return true;
         }
     }
     return false;
 }
+
 static void resetRingLocked() {
     s_writeSeq = 0;
     s_readSeq = 0;
