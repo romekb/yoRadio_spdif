@@ -547,6 +547,7 @@ void recorderObserveFlacData(const uint8_t* data, size_t length) {
     if(!data || !length) return;
     uint8_t streamInfo[34];
     bool streamInfoReady = false;
+    bool oggDetected = false;
 
     portENTER_CRITICAL(&s_mux);
     if(!s_flacHeaderValid && !s_flacCaptureRejected) {
@@ -558,7 +559,7 @@ void recorderObserveFlacData(const uint8_t* data, size_t length) {
         if(s_flacCaptureLength >= 4 && memcmp(s_flacCapture, "OggS", 4) == 0) {
             s_oggMode = true;
             s_flacCaptureRejected = true;
-            ensureOggHeaderBuffer();
+            oggDetected = true;
         } else if(s_flacCaptureLength >= 4 && memcmp(s_flacCapture, "fLaC", 4) != 0) {
             s_flacCaptureRejected = true;
         } else if(s_flacCaptureLength >= 8) {
@@ -576,6 +577,7 @@ void recorderObserveFlacData(const uint8_t* data, size_t length) {
     }
     portEXIT_CRITICAL(&s_mux);
 
+    if(oggDetected) ensureOggHeaderBuffer();
     if(streamInfoReady) recorderSetFlacStreamInfo(streamInfo, sizeof(streamInfo));
 }
 
