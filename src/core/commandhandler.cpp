@@ -39,7 +39,6 @@ bool CommandHandler::exec(const char *command, const char *value, uint8_t cid) {
       if(!bitrate) bitrate = player.getBitRate();
       recorderStart(player.getCodec(), bitrate, config.lastStation());
     }
-    netserver.requestOnChange(RECSTATUS, 0);
     return true;
   }
   if (strEquals(command, "recstop")) { recorderStop(); return true; }
@@ -51,7 +50,6 @@ bool CommandHandler::exec(const char *command, const char *value, uint8_t cid) {
       if(!bitrate) bitrate = player.getBitRate();
       recorderStart(player.getCodec(), bitrate, config.lastStation());
     }
-    netserver.requestOnChange(RECSTATUS, 0);
     return true;
   }
   if (strEquals(command, "toggle"))   { player.toggle(); return true; }

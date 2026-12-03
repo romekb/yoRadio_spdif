@@ -885,6 +885,7 @@ const char* recorderStart(int codec, uint32_t bitrate, uint16_t station) {
         return "REC: cannot create recorder task";
     }
     portEXIT_CRITICAL(&s_mux);
+    netserver.requestOnChange(RECSTATUS, 0);
     return "REC: start requested";
 }
 
