@@ -149,6 +149,7 @@ static void recorderTask(void* parameter) {
     char path[80];
     time_t now = time(nullptr);
     struct tm tmNow;
+    const char* extension = (s_codec == 2) ? "mp3" : "aac";
     if(now < 1700000000 || !localtime_r(&now, &tmNow)) {
         Serial.println("REC: system time is not set");
         goto task_exit;
@@ -161,7 +162,6 @@ static void recorderTask(void* parameter) {
         Serial.println("REC: cannot create RECORDINGS directory");
         goto task_exit;
     }
-    const char* extension = (s_codec == 2) ? "mp3" : "aac";
     snprintf(path, sizeof(path), "/RECORDINGS/Radio%03u_%02u%02u%02u_%02u%02u%02u.%s",
              (unsigned)s_station, (unsigned)((tmNow.tm_year + 1900) % 100),
              (unsigned)(tmNow.tm_mon + 1), (unsigned)tmNow.tm_mday,
