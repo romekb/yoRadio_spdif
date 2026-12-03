@@ -351,8 +351,11 @@ static bool recorderWriteOggFlacPages(File& file) {
     uint64_t granuleBase = 0;
     for(;;) {
         size_t pageLength = 0;
+        uint64_t pageSeq = 0;
+        bool pageReady = false;
         bool stopNow = false;
         bool waitForData = false;
+
         portENTER_CRITICAL(&s_mux);
         uint64_t available = s_writeSeq - s_readSeq;
         if(!s_stopRequested && (uint32_t)(millis() - s_lastFeedMs) > REC_STREAM_TIMEOUT_MS)
@@ -384,12 +387,8 @@ static bool recorderWriteOggFlacPages(File& file) {
                     if(pageLength > OGG_MAX_PAGE_SIZE) {
                         success = false;
                     } else if(available >= pageLength) {
-                        pos = (size_t)(s_readSeq % s_capacity);
-                        firstPart = pageLength;
-                        if(firstPart > s_capacity - pos) firstPart = s_capacity - pos;
-                        memcpy(page, s_ring + pos, firstPart);
-                        if(pageLength > firstPart) memcpy(page + firstPart, s_ring, pageLength - firstPart);
-                        s_readSeq += pageLength;
+                        pageSeq = s_readSeq;
+                        pageReady = true;
                     } else {
                         pageLength = 0;
                         waitForData = true;
@@ -401,19 +400,38 @@ static bool recorderWriteOggFlacPages(File& file) {
         } else if(available) {
             waitForData = true;
         }
-        if(s_stopRequested && !pageLength) {
+        if(s_stopRequested && !pageReady) {
             s_readSeq = s_writeSeq;
             stopNow = true;
-        } else {
+        } else if(!pageReady) {
             stopNow = s_stopRequested && (s_readSeq == s_writeSeq);
         }
-        if(!pageLength && !stopNow && success) waitForData = true;
+        if(!pageReady && !stopNow && success) waitForData = true;
         portEXIT_CRITICAL(&s_mux);
+
         if(!success) {
             Serial.println("REC: invalid Ogg page or page buffer overflow");
             break;
         }
-        if(pageLength) {
+        if(pageReady) {
+            size_t pos = (size_t)(pageSeq % s_capacity);
+            size_t firstPart = pageLength;
+            if(firstPart > s_capacity - pos) firstPart = s_capacity - pos;
+            memcpy(page, s_ring + pos, firstPart);
+            if(pageLength > firstPart) memcpy(page + firstPart, s_ring, pageLength - firstPart);
+
+            portENTER_CRITICAL(&s_mux);
+            if(s_readSeq != pageSeq || (s_writeSeq - s_readSeq) > s_capacity) {
+                success = false;
+            } else {
+                s_readSeq += pageLength;
+            }
+            portEXIT_CRITICAL(&s_mux);
+            if(!success) {
+                Serial.println("REC: Ogg ring buffer overrun");
+                break;
+            }
+
             uint64_t granule = 0;
             for(uint8_t i = 0; i < 8; ++i)
                 granule |= (uint64_t)page[6 + i] << (8 * i);
