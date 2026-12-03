@@ -33,6 +33,27 @@ void CommandHandler::_SwitchSPDIF() {
 bool CommandHandler::exec(const char *command, const char *value, uint8_t cid) {
   if (strEquals(command, "start"))    { player.sendCommand({PR_PLAY, config.lastStation()}); return true; }
   if (strEquals(command, "stop"))     { player.sendCommand({PR_STOP, 0}); return true; }
+  if (strEquals(command, "recstart")) {
+    if(network.status == CONNECTED && player.status() == PLAYING) {
+      uint32_t bitrate = player.getBitRate(true);
+      if(!bitrate) bitrate = player.getBitRate();
+      recorderStart(player.getCodec(), bitrate, config.lastStation());
+    }
+    netserver.requestOnChange(RECSTATUS, 0);
+    return true;
+  }
+  if (strEquals(command, "recstop")) { recorderStop(); return true; }
+  if (strEquals(command, "rectoggle")) {
+    if(recorderIsRecording()) {
+      recorderStop();
+    } else if(network.status == CONNECTED && player.status() == PLAYING) {
+      uint32_t bitrate = player.getBitRate(true);
+      if(!bitrate) bitrate = player.getBitRate();
+      recorderStart(player.getCodec(), bitrate, config.lastStation());
+    }
+    netserver.requestOnChange(RECSTATUS, 0);
+    return true;
+  }
   if (strEquals(command, "toggle"))   { player.toggle(); return true; }
   if (strEquals(command, "prev"))     { player.prev(); return true; }
   if (strEquals(command, "next"))     { player.next(); return true; }

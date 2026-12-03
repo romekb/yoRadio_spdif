@@ -232,7 +232,8 @@ void NetServer::processQueue(){
           requestOnChange(BITRATE, clientId); 
           requestOnChange(MODE, clientId); 
           requestOnChange(SDINIT, clientId);
-          requestOnChange(GETPLAYERMODE, clientId); 
+          requestOnChange(GETPLAYERMODE, clientId);
+          requestOnChange(RECSTATUS, clientId); 
           if (config.getMode()==PM_SDCARD) { requestOnChange(SDPOS, clientId); requestOnChange(SDLEN, clientId); requestOnChange(SDSNUFFLE, clientId); } 
           return; 
           break;
