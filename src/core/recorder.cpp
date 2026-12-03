@@ -856,6 +856,7 @@ void recorderFeed(const uint8_t* data, size_t length) {
 }
 
 const char* recorderStart(int codec, uint32_t bitrate, uint16_t station) {
+    if(config.getMode() != PM_WEB) return "REC: available only in WEB mode";
     if(codec != 2 && codec != 3 && codec != 5 && codec != 7 && codec != 9)
         return "REC: not yet implemented for this format";
     if(s_oggMode && (!s_oggHeaderReady || s_oggCaptureFailed))
