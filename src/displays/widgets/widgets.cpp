@@ -8,12 +8,64 @@
 #include "../../core/config.h"
 #include "../../core/network.h" //  for Clock widget
 #include "../../core/player.h"  //  for VU widget
+#include "../../core/recorder.h" //  for REC widget
 #include "../dspcore.h"
 #include "../tools/l10n.h"
 #include "../tools/psframebuffer.h"
 #include "Arduino.h"
 #include "widgets.h"
 // clang-format off
+/************************
+      REC WIDGET
+ ************************/
+void RecWidget::init(RecConfig conf, uint16_t fgcolor, uint16_t bgcolor) {
+  Widget::init({conf.x, conf.y, 0, WA_LEFT}, fgcolor, bgcolor);
+  _radius = conf.radius;
+  _lastBlink = 0;
+  _recording = false;
+  _visible = false;
+}
+
+void RecWidget::loop() {
+  if(!_active || _locked) return;
+
+  bool recording = recorderIsRecording();
+  if(!recording) {
+    if(_visible) _clear();
+    _recording = false;
+    _visible = false;
+    return;
+  }
+
+  if(!_recording) {
+    _recording = true;
+    _visible = true;
+    _lastBlink = millis();
+    _draw();
+    return;
+  }
+
+  if(millis() - _lastBlink >= 500) {
+    _lastBlink = millis();
+    _visible = !_visible;
+    if(_visible) _draw();
+    else _clear();
+  }
+}
+
+void RecWidget::_draw() {
+#ifndef DSP_LCD
+  if(_active && !_locked && _visible && recorderIsRecording())
+    dsp.fillCircle(_config.left, _config.top, _radius, _fgcolor);
+#endif
+}
+
+void RecWidget::_clear() {
+#ifndef DSP_LCD
+  dsp.fillCircle(_config.left, _config.top, _radius, _bgcolor);
+#endif
+}
+
 /************************
       FILL WIDGET
  ************************/

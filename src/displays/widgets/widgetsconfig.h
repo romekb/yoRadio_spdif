@@ -50,6 +50,12 @@ struct MoveConfig {
   int16_t width;
 };
 
+struct RecConfig {
+  uint16_t x;
+  uint16_t y;
+  uint16_t radius;
+};
+
 struct BitrateConfig {
   WidgetConfig widget;
   uint16_t dimension;

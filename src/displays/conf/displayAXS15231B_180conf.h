@@ -9,6 +9,7 @@
 #define displayAXS15231B_180conf_h
 
 #define DSP_WIDTH       640
+#define REC_WIDGET_CONFIG { 620, 12, 8 } // { center X, center Y, radius }
 #define DSP_HEIGHT      180
 #define TFT_FRAMEWDT    8
 #define MAX_WIDTH       DSP_WIDTH-TFT_FRAMEWDT*2

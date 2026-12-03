@@ -65,6 +65,20 @@ class Widget{
     virtual void _reset() {}
 };
 
+class RecWidget: public Widget {
+  public:
+    RecWidget() {}
+    RecWidget(RecConfig conf, uint16_t fgcolor, uint16_t bgcolor) { init(conf, fgcolor, bgcolor); }
+    void init(RecConfig conf, uint16_t fgcolor, uint16_t bgcolor);
+    void loop();
+  protected:
+    uint16_t _radius;
+    uint32_t _lastBlink;
+    bool _recording, _visible;
+    void _draw();
+    void _clear();
+};
+
 class TextWidget: public Widget {
   public:
     TextWidget() {}
