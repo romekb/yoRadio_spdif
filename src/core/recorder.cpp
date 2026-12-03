@@ -309,7 +309,7 @@ static bool findOggStart(uint64_t first, uint64_t limit, uint64_t* found) {
     for(uint64_t p = first; p + 28 <= limit; ++p) {
         if(ringByte(p) != 'O' || ringByte(p + 1) != 'g' ||
            ringByte(p + 2) != 'g' || ringByte(p + 3) != 'S' ||
-           ringByte(p + 4) != 0) continue;
+           ringByte(p + 4) != 0 || (ringByte(p + 5) & 0x01)) continue;
         uint8_t segments = ringByte(p + 26);
         if(p + 27 + segments > limit) continue;
         uint64_t pageLength = 27 + segments;
