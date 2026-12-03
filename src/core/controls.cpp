@@ -413,7 +413,7 @@ wkup:
           break;
         } /* if(config.ircodes.irVals[target][j]==irResults.value) */
       }   /* for(int j=0; j<3; j++) */
-    }     /* for(int target=0; target<19; target++) */
+    }     /* for(int target=0; target<20; target++) */
   }       /* if (irrecv.decode(&irResults)) */
 }
 #endif // if IR_PIN!=255
