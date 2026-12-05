@@ -69,7 +69,7 @@ a{color:#e3d25f;text-decoration:none}
 </head>
 <body>
 <main>
-<h2>DLNA media library</h2>
+<h2>Biblioteka multimediów DLNA</h2>
 <div id="status">Łączenie...</div>
 <div class="panel">
   <div id="topbar">
@@ -127,7 +127,7 @@ a{color:#e3d25f;text-decoration:none}
       if(data.dlna_event==='servers'){
         servers.innerHTML='';
         if(!data.count){setStatus('Nie znaleziono serwerów DLNA.');return;}
-        setStatus('Znaleziono '+data.count+' serwer(y). Wybierz serwer:');
+        setStatus('Wykryte serwery: '+data.count+'. Wybierz serwer:');
         data.servers.forEach(function(server){
           const button=document.createElement('button');
           button.textContent=(server.server||'Serwer multimediów')+' — '+server.location;
