@@ -85,13 +85,14 @@ static void dlnaSendServers() {
 }
 
 static bool dlnaStopPlayerForSelection() {
-  if(player.status() != PLAYING) return true;
+  if(!player.isRunning() && player.status() != PLAYING) return true;
   player.sendCommand({PR_STOP, 0});
   const uint32_t started = millis();
-  while(player.status() != STOPPED && (uint32_t)(millis() - started) < 5000) {
+  while((player.isRunning() || player.status() == PLAYING) &&
+        (uint32_t)(millis() - started) < 5000) {
     vTaskDelay(pdMS_TO_TICKS(10));
   }
-  return player.status() == STOPPED;
+  return !player.isRunning() && player.status() != PLAYING;
 }
 
 static void dlnaSendListing(const char* objectId, uint32_t startingIndex, bool root) {
