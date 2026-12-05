@@ -1,4 +1,5 @@
 #include <stdint.h>
+#include <stdio.h>
 #include "../core/options.h"
 #if VS1053_CS==255
 /*
