@@ -378,7 +378,9 @@ static bool dlnaParseEntry(const String& didl, int entryStart, int entryEnd, boo
     }
     p = close + 6;
   }
-  return bestScore >= 0;
+  // Keep unsupported items in the Browse index. The playlist uses the
+  // server's object order; playback rejects entries without a usable URL.
+  return true;
 }
 
 DlnaBrowsePage* DlnaClient::createBrowsePage() {
