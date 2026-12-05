@@ -69,7 +69,7 @@ const char index_html[] PROGMEM = R"(
   <script type="text/javascript" src="script.js"></script>
   <script type="text/javascript" src="dragpl.js"></script>
   <style>
-    .modedlna #recbutton { display:none !important; }
+    .modesd #recbutton { display:none !important; }
   </style>
   </head>
 <body>

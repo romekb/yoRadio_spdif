@@ -469,7 +469,7 @@ void NetServer::processQueue(){
       case SDINIT:        sprintf (wsBuf, "{\"sdinit\": %d}", SDC_CS!=255); break;
       case GETPLAYERMODE: sprintf (wsBuf, "{\"playermode\": \"%s\"}",
 #if defined(USE_DLNA)
-                                  config.getMode()==PM_DLNA?"modedlna":
+                                  config.getMode()==PM_DLNA?"modesd":
 #endif
                                   config.getMode()==PM_SDCARD?"modesd":"modeweb"); break;
       case RECSTATUS:     sprintf (wsBuf, "{\"recstatus\": %d}", recorderIsRecording() ? 1 : 0); break;
