@@ -891,12 +891,12 @@ bool Config::loadStation(uint16_t ls) {
 char * Config::stationByNum(uint16_t num){
 #if defined(USE_DLNA)
   if(getMode()==PM_DLNA) {
-    DlnaEntry entry{};
+    char title[160] = {0};
     memset(_stationBuf, 0, sizeof(_stationBuf));
-    if(num && dlnaGetCachedPlaylistTrack((uint32_t)num-1, entry)) {
+    if(num && dlnaGetCachedPlaylistTitle((uint32_t)num-1, title, sizeof(title))) {
       if(store.numplaylist && display.mode()==PLAYER)
         snprintf(_stationBuf, sizeof(_stationBuf), "%u:", (unsigned)num);
-      strlcat(_stationBuf, entry.title, sizeof(_stationBuf));
+      strlcat(_stationBuf, title, sizeof(_stationBuf));
     } else if(num) {
       // Never perform SOAP/HTTP from the display task. Ask the DLNA worker
       // to populate the missing 50-track cache page asynchronously.
