@@ -41,6 +41,23 @@ struct DlnaJob {
 static QueueHandle_t s_dlnaQueue = nullptr;
 static TaskHandle_t s_dlnaTask = nullptr;
 
+// Track-scoped flag: ID3v2 title always takes precedence over the ID3v1 fallback.
+static volatile uint16_t s_metadataTrack = 0;
+static volatile uint16_t s_id3v2TitleTrack = 0;
+
+void dlnaWorkerResetTrackMetadata(uint16_t track) {
+  s_metadataTrack = track;
+  s_id3v2TitleTrack = 0;
+}
+
+void dlnaWorkerMarkId3V2Title() {
+  if(config.getMode() == PM_DLNA) s_id3v2TitleTrack = s_metadataTrack;
+}
+
+bool dlnaWorkerHasId3V2Title(uint16_t track) {
+  return track && s_metadataTrack == track && s_id3v2TitleTrack == track;
+}
+
 static void dlnaAppendJsonString(String& output, const char* value) {
   if(!value) value = "";
   output += '"';
@@ -276,7 +293,12 @@ static void dlnaReadId3V1(const DlnaJob& job) {
   if(config.getMode() != PM_DLNA || config.lastStation() != job.track ||
      strcmp(config.dlnaUrl, job.url) != 0) return;
 
-  Serial.printf("[DLNA][ID3v1] %s\n", streamTitle);
+  if(dlnaWorkerHasId3V2Title(job.track)) {
+    Serial.println("[DLNA][ID3v1] skipped: ID3v2 title already available");
+    return;
+  }
+
+  Serial.printf("[DLNA][ID3v1] fallback: %s\n", streamTitle);
   audio_showstreamtitle(streamTitle);
 }
 
