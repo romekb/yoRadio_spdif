@@ -193,7 +193,7 @@ static void dlnaWorkerTask(void*) {
         DlnaEntry entry{};
         const bool loaded = dlnaGetPlaylistTrack(job.startingIndex, entry);
         s_pendingPlaylistPage = UINT32_MAX;
-        if(loaded) display.putRequest(NEXTSTATION, config.lastStation());
+        if(loaded) display.putRequest(DRAWPLAYLIST);
         break;
       }
       case DLNA_JOB_RESTORE: {
