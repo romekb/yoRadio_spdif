@@ -225,6 +225,7 @@ void Config::changeMode(int newmode){
 
   store.play_mode = static_cast<uint8_t>(targetMode);
   saveValue(&store.play_mode, store.play_mode, true, true);
+  if(targetMode!=PM_WEB) recorderReset();
   _SDplaylistFS = getMode()==PM_SDCARD?&sdman:&SPIFFS;
 
   if(getMode()==PM_SDCARD){

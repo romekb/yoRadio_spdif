@@ -723,6 +723,7 @@ task_exit:
 }
 
 void recorderConfigure(int codec, uint32_t bitrate) {
+    if(config.getMode() != PM_WEB) return;
     if((codec != 2 && codec != 3 && codec != 5 && codec != 7 && codec != 9) || !bitrate) return;
     if(codec == 7 || codec == 9) {
         s_oggMode = true;
@@ -788,7 +789,7 @@ void recorderSetFlacStreamInfo(const uint8_t* streamInfo, size_t length) {
 
 
 void recorderObserveFlacData(const uint8_t* data, size_t length) {
-    if(!data || !length) return;
+    if(config.getMode() != PM_WEB || !data || !length) return;
     uint8_t streamInfo[34];
     bool streamInfoReady = false;
     bool oggDetected = false;
@@ -828,7 +829,7 @@ void recorderObserveFlacData(const uint8_t* data, size_t length) {
 }
 
 void recorderFeed(const uint8_t* data, size_t length) {
-    if(!data || !length) return;
+    if(config.getMode() != PM_WEB || !data || !length) return;
     uint64_t sequenceStart;
     int codec;
     portENTER_CRITICAL(&s_mux);
@@ -916,6 +917,8 @@ void recorderWait() {
 }
 
 void recorderReset() {
+    uint8_t* releaseRing = nullptr;
+    uint8_t* releaseOggHeader = nullptr;
     portENTER_CRITICAL(&s_mux);
     if(s_task || s_startPending) {
         s_stopRequested = true;
@@ -931,8 +934,17 @@ void recorderReset() {
         s_oggMode = false;
         resetOggCapture();
         s_acceptData = false;
+        if(config.getMode() != PM_WEB) {
+            releaseRing = s_ring;
+            s_ring = nullptr;
+            s_capacity = 0;
+            releaseOggHeader = s_oggHeader;
+            s_oggHeader = nullptr;
+        }
     }
     portEXIT_CRITICAL(&s_mux);
+    if(releaseRing) heap_caps_free(releaseRing);
+    if(releaseOggHeader) heap_caps_free(releaseOggHeader);
 }
 
 #else
