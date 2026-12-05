@@ -104,7 +104,7 @@ a{color:#e3d25f;text-decoration:none}
   const previous=document.getElementById('previous');
   const next=document.getElementById('next');
   const pageInfo=document.getElementById('pageInfo');
-  let ws=null, nav=[{id:'0',title:'Root'}], currentStart=0, currentReturned=0, currentTotal=0;
+  let ws=null, nav=[{id:'0',title:'Root'}], currentStart=0, currentReturned=0, currentTotal=0, choosingServer=false;
   function setStatus(s){status.textContent=s;}
   function send(command,value){if(ws&&ws.readyState===1)ws.send(command+'='+value);}
   function connect(){
@@ -126,12 +126,23 @@ a{color:#e3d25f;text-decoration:none}
       if(data.dlna_event==='error'){setStatus(data.message||'Błąd DLNA');return;}
       if(data.dlna_event==='servers'){
         servers.innerHTML='';
+        if(data.selected && !choosingServer){
+          servers.style.display='none';
+          document.getElementById('discover').textContent='Zmień serwer';
+          nav=[{id:'0',title:'Root'}];
+          send('dlnaroot','1');
+          setStatus('Używam ostatnio wybranego serwera DLNA.');
+          return;
+        }
+        servers.style.display='block';
         if(!data.count){setStatus('Nie znaleziono serwerów DLNA.');return;}
         setStatus('Wykryte serwery: '+data.count+'. Wybierz serwer:');
         data.servers.forEach(function(server){
           const button=document.createElement('button');
           button.textContent=(server.server||'Serwer multimediów')+' — '+server.location;
           button.onclick=function(){
+            choosingServer=false;
+            servers.style.display='none';
             nav=[{id:'0',title:'Root'}];
             browser.hidden=true;
             setStatus('Łączenie z '+(server.server||server.location)+'...');
@@ -176,7 +187,7 @@ a{color:#e3d25f;text-decoration:none}
       }
     };
   }
-  document.getElementById('discover').onclick=function(){send('dlnadiscover','1');setStatus('Searching for DLNA servers...');};
+  document.getElementById('discover').onclick=function(){choosingServer=true;browser.hidden=true;servers.style.display='block';send('dlnadiscover','1');setStatus('Wyszukiwanie serwerów DLNA...');};
   backButton.onclick=function(){
     if(nav.length<=1)return;
     nav.pop();

@@ -67,6 +67,8 @@ static void dlnaSendServers() {
   response.reserve(256 + count * 320);
   response = "{\"dlna_event\":\"servers\",\"count\":";
   response += String(count);
+  response += ",\"selected\":";
+  response += dlnaServerSelected() ? "true" : "false";
   response += ",\"servers\":[";
   for(uint8_t i = 0; i < count; ++i) {
     const DlnaServer* server = dlnaServerAt(i);
