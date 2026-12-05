@@ -75,6 +75,7 @@ const DlnaServer* dlnaServerAt(uint8_t index) {
 }
 
 bool dlnaSelectServer(uint8_t index) {
+  if (s_pageMutex && xSemaphoreTake(s_pageMutex, portMAX_DELAY) != pdTRUE) return false;
   s_serverSelected = false;
   s_controlUrl = "";
   s_playlistObjectId = "";
@@ -84,10 +85,14 @@ bool dlnaSelectServer(uint8_t index) {
     s_client.freeBrowsePage(s_page);
     s_page = nullptr;
   }
-  if (index >= s_serverCount) return false;
+  if (index >= s_serverCount) {
+    if (s_pageMutex) xSemaphoreGive(s_pageMutex);
+    return false;
+  }
 
   if (!s_client.resolveContentDirectory(s_servers[index], s_controlUrl)) {
     s_controlUrl = "";
+    if (s_pageMutex) xSemaphoreGive(s_pageMutex);
     return false;
   }
 
@@ -95,14 +100,17 @@ bool dlnaSelectServer(uint8_t index) {
   if (!s_page) {
     s_controlUrl = "";
     Serial.println("[DLNA] Browse page allocation failed");
+    if (s_pageMutex) xSemaphoreGive(s_pageMutex);
     return false;
   }
 
   s_serverSelected = true;
+  if (s_pageMutex) xSemaphoreGive(s_pageMutex);
   return true;
 }
 
 void dlnaDisconnectServer() {
+  if (s_pageMutex && xSemaphoreTake(s_pageMutex, portMAX_DELAY) != pdTRUE) return;
   s_serverSelected = false;
   s_controlUrl = "";
   s_playlistObjectId = "";
@@ -112,6 +120,7 @@ void dlnaDisconnectServer() {
     s_client.freeBrowsePage(s_page);
     s_page = nullptr;
   }
+  if (s_pageMutex) xSemaphoreGive(s_pageMutex);
 }
 
 bool dlnaServerSelected() {
@@ -221,6 +230,7 @@ bool dlnaGetCachedPlaylistTitle(uint32_t index, char* title, size_t titleSize) {
 }
 
 void dlnaClosePlaylist() {
+  if (s_pageMutex && xSemaphoreTake(s_pageMutex, portMAX_DELAY) != pdTRUE) return;
   s_playlistObjectId = "";
   s_playlistTrackCount = 0;
   s_pageStart = UINT32_MAX;
@@ -228,6 +238,7 @@ void dlnaClosePlaylist() {
     s_client.freeBrowsePage(s_page);
     s_page = nullptr;
   }
+  if (s_pageMutex) xSemaphoreGive(s_pageMutex);
 }
 
 uint32_t dlnaPlaylistTrackCount() {
