@@ -327,12 +327,20 @@ static int dlnaResourceScore(const String& protocolInfo, const String& url) {
   p.toLowerCase();
   String u = url;
   u.toLowerCase();
-  if (p.indexOf("http-get") < 0) return -1;
-  if (p.indexOf("audio/mpeg") >= 0 || u.endsWith(".mp3")) return 100;
-  if (p.indexOf("audio/aac") >= 0 || p.indexOf("audio/mp4") >= 0 || u.endsWith(".aac") || u.endsWith(".m4a")) return 90;
-  if (p.indexOf("audio/flac") >= 0 || p.indexOf("audio/x-flac") >= 0 || u.endsWith(".flac")) return 85;
-  if (p.indexOf("audio/ogg") >= 0 || p.indexOf("application/ogg") >= 0 || u.endsWith(".ogg") || u.endsWith(".oga")) return 80;
-  return dlnaAudioMime(p.substring(p.lastIndexOf(':') + 1)) ? 50 : -1;
+
+  int first = p.indexOf(':');
+  int second = first >= 0 ? p.indexOf(':', first + 1) : -1;
+  int third = second >= 0 ? p.indexOf(':', second + 1) : -1;
+  String mime = second >= 0 ? p.substring(second + 1, third >= 0 ? third : p.length()) : "";
+  mime.trim();
+
+  if (p.indexOf("http-get") < 0 && !u.startsWith("http://") && !u.startsWith("https://")) return -1;
+  if (mime == "audio/mpeg" || u.endsWith(".mp3")) return 100;
+  if (mime == "audio/aac" || mime == "audio/mp4" || mime == "audio/vnd.dlna.adts" ||
+      u.endsWith(".aac") || u.endsWith(".m4a")) return 90;
+  if (mime == "audio/flac" || mime == "audio/x-flac" || u.endsWith(".flac")) return 85;
+  if (mime == "audio/ogg" || mime == "application/ogg" || u.endsWith(".ogg") || u.endsWith(".oga")) return 80;
+  return dlnaAudioMime(mime) ? 50 : -1;
 }
 
 static bool dlnaParseEntry(const String& didl, int entryStart, int entryEnd, bool isContainer, DlnaEntry& entry) {
