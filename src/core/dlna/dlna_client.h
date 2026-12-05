@@ -24,6 +24,7 @@ struct DlnaEntry {
   char title[160];
   char url[512];
   char mime[64];
+  uint32_t size;
   bool isContainer;
 };
 
