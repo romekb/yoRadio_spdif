@@ -66,6 +66,12 @@ void audio_showstation(const char *info) {
 }
 
 void audio_showstreamtitle(const char *info) {
+#if defined(USE_DLNA)
+  // Audio.cpp sends an empty title during HTTP connection setup. Do not let
+  // that initialization clear an ID3v1 title already fetched by the DLNA worker.
+  if(config.getMode()==PM_DLNA && (!info || !info[0]) &&
+     dlnaWorkerHasId3V1Title(config.lastStation())) return;
+#endif
   if (strstr(info, "Account already in use") != NULL || strstr(info, "HTTP/1.0 401") != NULL || strstr(info, "HTTP/1.1 401") != NULL) player.setError(info);
   bool p = printable(info) && (strlen(info) > 0);
   #ifdef DEBUG_TITLES
