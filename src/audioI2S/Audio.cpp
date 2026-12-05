@@ -4288,6 +4288,16 @@ int Audio::sendBytes(uint8_t* data, size_t len) {
     if(ret < 0) { // Error, skip the frame...
         if(m_codec == CODEC_MP3 && m_streamType == ST_WEBFILE) {
             int syncOffset = MP3FindSyncWord(data, (int)len);
+            // TEST: check whether another MPEG sync follows the failing frame data.
+            int nextSyncOffset = -1;
+            int nextSyncGap = -1;
+            if(syncOffset >= 0 && len > (size_t)(syncOffset + 4)) {
+                int next = MP3FindSyncWord(data + syncOffset + 4, (int)(len - syncOffset - 4));
+                if(next >= 0) {
+                    nextSyncOffset = syncOffset + 4 + next;
+                    nextSyncGap = nextSyncOffset - syncOffset;
+                }
+            }
             int frameVersion = -1;
             int frameLayer = -1;
             int channelMode = -1;
@@ -4331,8 +4341,8 @@ int Audio::sendBytes(uint8_t* data, size_t len) {
 
             int clientAvailable = _client ? _client->available() : -1;
             int clientConnected = _client ? _client->connected() : 0;
-            AUDIO_INFO("MP3 DIAG: err=%d len=%u left=%d consumed=%d sync=%d hdr=%s ver=%d layer=%d mode=%d crc=%d mdb=%d side=%s InBuff=%u HTTP avail=%d connected=%d Content-Length=%u audioTime=%u data=%s",
-                       ret, (unsigned)len, bytesLeft, bytesDecoded, syncOffset, frameHeader,
+            AUDIO_INFO("MP3 DIAG: err=%d len=%u left=%d consumed=%d sync=%d nextSync=%d gap=%d hdr=%s ver=%d layer=%d mode=%d crc=%d mdb=%d side=%s InBuff=%u HTTP avail=%d connected=%d Content-Length=%u audioTime=%u data=%s",
+                       ret, (unsigned)len, bytesLeft, bytesDecoded, syncOffset, nextSyncOffset, nextSyncGap, frameHeader,
                        frameVersion, frameLayer, channelMode, crcPresent, mainDataBegin, sideInfo,
                        (unsigned)InBuff.bufferFilled(), clientAvailable, clientConnected,
                        (unsigned)m_contentlength, (unsigned)m_audioCurrentTime, diagData);
