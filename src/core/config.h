@@ -20,8 +20,8 @@
 #define PLAYLIST_SD_PATH     "/data/playlistsd.csv"
 #define INDEX_SD_PATH        "/data/indexsd.dat"
 
-#define REAL_PLAYL   config.getMode()==PM_WEB?PLAYLIST_PATH:PLAYLIST_SD_PATH
-#define REAL_INDEX   config.getMode()==PM_WEB?INDEX_PATH:INDEX_SD_PATH
+#define REAL_PLAYL   config.getMode()==PM_SDCARD?PLAYLIST_SD_PATH:PLAYLIST_PATH
+#define REAL_INDEX   config.getMode()==PM_SDCARD?INDEX_SD_PATH:INDEX_PATH
 
 #if defined(USE_DLNA)
   #define MAX_PLAY_MODE   2
@@ -119,7 +119,7 @@ struct config_t
   bool      sdsnuffle;
   uint8_t   volsteps;
   uint16_t  encacc;
-  uint8_t   play_mode;  //0 WEB, 1 SD
+  uint8_t   play_mode;  //0 WEB, 1 SD, 2 DLNA
   uint8_t   irtlp;
   bool      btnpullup;
   uint16_t  btnlongpress;
