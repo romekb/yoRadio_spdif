@@ -1,0 +1,26 @@
+#pragma once
+#include "dlna_client.h"
+
+#ifdef USE_DLNA
+
+// Discovery and selection
+uint8_t dlnaDiscoverServers(uint32_t timeoutMs = 3000);
+uint8_t dlnaServerCount();
+const DlnaServer* dlnaServerAt(uint8_t index);
+bool dlnaSelectServer(uint8_t index);
+void dlnaDisconnectServer();
+bool dlnaServerSelected();
+
+// Directory browsing
+bool dlnaBrowseRoot(DlnaBrowsePage* page);
+bool dlnaBrowseFolder(const char* objectId, DlnaBrowsePage* page);
+
+// Virtual playlist. The selected folder is treated as an ordered playlist.
+// The folder is expected to contain audio tracks directly (no nested folders).
+bool dlnaOpenPlaylist(const char* objectId, uint32_t& trackCount);
+bool dlnaGetPlaylistTrack(uint32_t index, DlnaEntry& entry);
+void dlnaClosePlaylist();
+uint32_t dlnaPlaylistTrackCount();
+const char* dlnaPlaylistObjectId();
+
+#endif // USE_DLNA
