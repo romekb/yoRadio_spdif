@@ -4285,6 +4285,20 @@ int Audio::sendBytes(uint8_t* data, size_t len) {
         return 1;
     }
     if(ret < 0) { // Error, skip the frame...
+        if(m_codec == CODEC_MP3 && m_streamType == ST_WEBFILE) {
+            char diagData[49];
+            size_t diagLen = len < 16 ? len : 16;
+            for(size_t i = 0; i < diagLen; i++) {
+                snprintf(diagData + i * 3, sizeof(diagData) - i * 3, "%02X ", data[i]);
+            }
+            diagData[diagLen * 3] = '\0';
+            int clientAvailable = _client ? _client->available() : -1;
+            int clientConnected = _client ? _client->connected() : 0;
+            AUDIO_INFO("MP3 DIAG: err=%d len=%u left=%d consumed=%d InBuff=%u HTTP avail=%d connected=%d Content-Length=%u data=%s",
+                       ret, (unsigned)len, bytesLeft, bytesDecoded,
+                       (unsigned)InBuff.bufferFilled(), clientAvailable, clientConnected,
+                       (unsigned)m_contentlength, diagData);
+        }
         if(m_f_Log) if(m_codec == CODEC_M4A){log_i("begin not found"); return 1;}
         if (m_spdif_output) spdif_clear_queue();
         else i2s_zero_dma_buffer((i2s_port_t)m_i2s_num);
