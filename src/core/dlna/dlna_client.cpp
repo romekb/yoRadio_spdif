@@ -186,9 +186,33 @@ bool DlnaClient::resolveContentDirectory(const DlnaServer& server, String& contr
     return false;
   }
 
-  String xml = http.getString();
+  String xml;
+  xml.reserve(contentLength > 0 ? (size_t)contentLength : 2048);
+  Stream* stream = http.getStreamPtr();
+  uint32_t lastData = millis();
+  bool tooLarge = false;
+
+  while (stream && (http.connected() || stream->available())) {
+    while (stream->available()) {
+      int ch = stream->read();
+      if (ch < 0) break;
+      if (xml.length() >= DLNA_DESCRIPTION_MAX_SIZE) {
+        tooLarge = true;
+        break;
+      }
+      xml += (char)ch;
+      lastData = millis();
+    }
+    if (tooLarge || (uint32_t)(millis() - lastData) > 5000) break;
+    if (!stream->available()) delay(1);
+  }
+
   http.end();
-  if (!xml.length() || xml.length() > DLNA_DESCRIPTION_MAX_SIZE) return false;
+  if (tooLarge || !xml.length()) return false;
+  if (contentLength >= 0 && xml.length() != (size_t)contentLength) {
+    Serial.println("[DLNA][DESC] Incomplete device description");
+    return false;
+  }
 
   String urlBase = extractTag(xml, "URLBase");
   const String serviceType = "urn:schemas-upnp-org:service:ContentDirectory:1";
