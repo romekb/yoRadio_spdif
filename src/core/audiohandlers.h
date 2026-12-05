@@ -22,7 +22,15 @@ void audio_info(const char *info) {
   if (strstr(info, "format is wav")  != NULL) { config.setBitrateFormat(BF_WAV); display.putRequest(DBITRATE); }
   if (strstr(info, "format is opus") != NULL) { config.setBitrateFormat(BF_OPUS); display.putRequest(DBITRATE); }
   if (strstr(info, "format is vorbis") != NULL) { config.setBitrateFormat(BF_VORB); display.putRequest(DBITRATE); }
-  if (strstr(info, "skip metadata") != NULL) config.setTitle(config.station.name);
+  if (strstr(info, "skip metadata") != NULL) {
+#if defined(USE_DLNA)
+    // ID3v1 is stored at the end of the MP3 file, so the absence of ID3v2
+    // must not replace a title already obtained by the DLNA worker.
+    if(config.getMode()!=PM_DLNA ||
+       !dlnaWorkerHasId3V1Title(config.lastStation()))
+#endif
+      config.setTitle(config.station.name);
+  }
   if (strstr(info, "Account already in use") != NULL || strstr(info, "HTTP/1.0 401") != NULL) {
     player.setError(info);
     
