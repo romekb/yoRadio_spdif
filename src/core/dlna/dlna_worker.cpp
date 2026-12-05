@@ -96,7 +96,7 @@ static bool dlnaStopPlayerForSelection() {
 static void dlnaSendListing(const char* objectId, uint32_t startingIndex, bool root) {
   DlnaBrowsePage* page = dlnaCreateBrowsePage();
   if(!page) {
-    dlnaSendError("Browse page allocation failed");
+    dlnaSendError("Brak pamięci na stronę przeglądania");
     return;
   }
 
@@ -104,7 +104,7 @@ static void dlnaSendListing(const char* objectId, uint32_t startingIndex, bool r
                        : dlnaBrowseFolder(objectId, page, startingIndex);
   if(!ok) {
     dlnaFreeBrowsePage(page);
-    dlnaSendError("DLNA Browse request failed");
+    dlnaSendError("Błąd zapytania Browse DLNA");
     return;
   }
 
@@ -147,9 +147,9 @@ static void dlnaWorkerTask(void*) {
         break;
       case DLNA_JOB_SELECT:
         if(!dlnaStopPlayerForSelection()) {
-          dlnaSendError("Player did not stop before selecting a DLNA server");
+          dlnaSendError("Nie udało się zatrzymać odtwarzacza przed wyborem serwera");
         } else if(!dlnaSelectServer(job.serverIndex)) {
-          dlnaSendError("Cannot select DLNA server");
+          dlnaSendError("Nie można wybrać serwera DLNA");
         } else {
           dlnaSendListing("0", 0, true);
         }
@@ -162,12 +162,12 @@ static void dlnaWorkerTask(void*) {
         break;
       case DLNA_JOB_OPEN: {
         if(!dlnaStopPlayerForSelection()) {
-          dlnaSendError("Player did not stop before opening a DLNA playlist");
+          dlnaSendError("Nie udało się zatrzymać odtwarzacza przed otwarciem playlisty");
           break;
         }
         uint32_t trackCount = 0;
         if(!dlnaOpenPlaylist(job.objectId, trackCount)) {
-          dlnaSendError("Folder is not a direct audio playlist or is empty");
+          dlnaSendError("Folder jest pusty albo zawiera podfoldery zamiast samych utworów");
           break;
         }
         config.lastStation(1);
@@ -188,7 +188,7 @@ static bool dlnaQueueJob(const DlnaJob& job) {
   if(!s_dlnaQueue) {
     s_dlnaQueue = xQueueCreate(DLNA_WORKER_QUEUE_LENGTH, sizeof(DlnaJob));
     if(!s_dlnaQueue) {
-      dlnaSendError("Cannot allocate DLNA request queue");
+      dlnaSendError("Nie można utworzyć kolejki DLNA");
       return false;
     }
   }
@@ -197,12 +197,12 @@ static bool dlnaQueueJob(const DlnaJob& job) {
                    nullptr, 1, &s_dlnaTask) != pdPASS) {
       vQueueDelete(s_dlnaQueue);
       s_dlnaQueue = nullptr;
-      dlnaSendError("Cannot create DLNA worker task");
+      dlnaSendError("Nie można utworzyć zadania DLNA");
       return false;
     }
   }
   if(xQueueSend(s_dlnaQueue, &job, 0) != pdTRUE) {
-    dlnaSendError("DLNA request queue is full");
+    dlnaSendError("Kolejka żądań DLNA jest pełna");
     return false;
   }
   return true;

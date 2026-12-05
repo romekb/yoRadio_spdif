@@ -74,7 +74,7 @@ const char index_html[] PROGMEM = R"(
 </div><!--content-->
 <div id="progress"><span id="loader"></span></div>
 <div id="heap"></div>
-<a href="/dlna.html" style="position:fixed;right:10px;bottom:10px;z-index:10000;padding:7px 12px;border-radius:18px;background:#333;color:#e3d25f;text-decoration:none;font:14px sans-serif;">DLNA browser</a>
+<a href="/dlna.html" style="position:fixed;right:10px;bottom:10px;z-index:10000;padding:7px 12px;border-radius:18px;background:#333;color:#e3d25f;text-decoration:none;font:14px sans-serif;">Przeglądaj DLNA</a>
 </body>
 </html>
 )";
