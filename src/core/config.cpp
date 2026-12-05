@@ -894,9 +894,7 @@ char * Config::stationByNum(uint16_t num){
     char title[160] = {0};
     memset(_stationBuf, 0, sizeof(_stationBuf));
     if(num && dlnaGetCachedPlaylistTitle((uint32_t)num-1, title, sizeof(title))) {
-      if(store.numplaylist && display.mode()==PLAYER)
-        snprintf(_stationBuf, sizeof(_stationBuf), "%u:", (unsigned)num);
-      strlcat(_stationBuf, title, sizeof(_stationBuf));
+      strlcpy(_stationBuf, title, sizeof(_stationBuf));
     }
     return _stationBuf;
   }
