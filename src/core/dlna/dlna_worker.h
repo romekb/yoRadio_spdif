@@ -8,5 +8,6 @@ bool dlnaWorkerSelectServer(uint8_t index);
 bool dlnaWorkerBrowseRoot(uint32_t startingIndex = 0);
 bool dlnaWorkerBrowseFolder(const char* objectId, uint32_t startingIndex = 0);
 bool dlnaWorkerOpenPlaylist(const char* objectId);
+bool dlnaWorkerReadId3V1(const char* url, uint32_t fileSize, uint16_t track);
 bool dlnaWorkerRestore();
 #endif
