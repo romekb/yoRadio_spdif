@@ -12,6 +12,9 @@
 #include "core/netserver.h"
 #include "core/controls.h"
 #include "core/ftpserver.h"
+#if defined(USE_DLNA)
+#include "core/dlna/dlna_worker.h"
+#endif
 //#include "core/mqtt.h"
 #include "core/optionschecker.h"
 #include "core/timekeeper.h"
@@ -99,6 +102,9 @@ void setup() {
   initControls();
   display.putRequest(DSP_START);
   while(!display.ready()) delay(10);
+#if defined(USE_DLNA)
+  if(config.getMode()==PM_DLNA) dlnaWorkerRestore();
+#endif
   #if USE_OTA
     setupOTA();
   #endif
