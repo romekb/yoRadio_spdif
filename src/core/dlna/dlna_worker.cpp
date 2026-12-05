@@ -7,6 +7,7 @@
 #include "../netserver.h"
 #include <string.h>
 #include <stdlib.h>
+#include <stdio.h>
 
 #ifndef DLNA_WORKER_STACK
 #define DLNA_WORKER_STACK 16384
