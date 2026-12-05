@@ -309,7 +309,11 @@ void NetServer::processQueue(){
       case EQUALIZER:     sprintf (wsBuf, "{\"payload\":[{\"id\":\"bass\", \"value\": %d}, {\"id\": \"middle\", \"value\": %d}, {\"id\": \"trebble\", \"value\": %d}]}", config.store.bass, config.store.middle, config.store.trebble); break;
       case BALANCE:       sprintf (wsBuf, "{\"payload\":[{\"id\": \"balance\", \"value\": %d}]}", config.store.balance); break;
       case SDINIT:        sprintf (wsBuf, "{\"sdinit\": %d}", SDC_CS!=255); break;
-      case GETPLAYERMODE: sprintf (wsBuf, "{\"playermode\": \"%s\"}", config.getMode()==PM_SDCARD?"modesd":"modeweb"); break;
+      case GETPLAYERMODE: sprintf (wsBuf, "{\"playermode\": \"%s\"}",
+#if defined(USE_DLNA)
+                                  config.getMode()==PM_DLNA?"modedlna":
+#endif
+                                  config.getMode()==PM_SDCARD?"modesd":"modeweb"); break;
       case RECSTATUS:     sprintf (wsBuf, "{\"recstatus\": %d}", recorderIsRecording() ? 1 : 0); break;
       #ifdef USE_SD
         case CHANGEMODE:
