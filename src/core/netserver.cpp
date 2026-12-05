@@ -16,6 +16,9 @@
 #include "timekeeper.h"
 #include "../displays/dspcore.h"
 #include "../displays/widgets/widgetsconfig.h" //BitrateFormat
+#if defined(USE_DLNA)
+#include "dlna/dlna_playlist.h"
+#endif
 
 #if DSP_MODEL==DSP_DUMMY
 #define DUMMYDISPLAY
@@ -747,6 +750,31 @@ void handleNotFound(AsyncWebServerRequest * request) {
         strcmp(request->url().c_str(), TMP_PATH) == 0 || 
         strcmp(request->url().c_str(), PLAYLIST_SD_PATH) == 0 || 
         strcmp(request->url().c_str(), INDEX_SD_PATH) == 0) {
+#if defined(USE_DLNA)
+      if(strcmp(request->url().c_str(), PLAYLIST_PATH) == 0 && config.getMode()==PM_DLNA) {
+        const uint32_t trackCount = dlnaPlaylistTrackCount();
+        const uint32_t currentTrack = config.lastStation();
+        const uint32_t pageStart = currentTrack ? ((currentTrack - 1) / DLNA_PAGE_SIZE) * DLNA_PAGE_SIZE : 0;
+        String playlistData;
+        playlistData.reserve((size_t)pageStart + DLNA_PAGE_SIZE * 180);
+        // Keep the original global line numbers so the existing player list
+        // continues to address the correct DLNA track indices.
+        for(uint32_t i = 0; i < pageStart; ++i) playlistData += '\n';
+        for(uint32_t i = pageStart; i < trackCount && i < pageStart + DLNA_PAGE_SIZE; ++i) {
+          char title[160] = {0};
+          if(!dlnaGetCachedPlaylistTitle(i, title, sizeof(title))) continue;
+          for(char* p = title; *p; ++p) {
+            if(*p == '\t' || *p == '\r' || *p == '\n') *p = ' ';
+          }
+          playlistData += title;
+          playlistData += "\tdlna://";
+          playlistData += String(i + 1);
+          playlistData += "\t0\n";
+        }
+        request->send(200, "application/octet-stream", playlistData);
+        return;
+      }
+#endif
 #ifdef MQTT_ROOT_TOPIC
       if (strcmp(request->url().c_str(), PLAYLIST_PATH) == 0) while (mqttplaylistblock) vTaskDelay(5);
 #endif
