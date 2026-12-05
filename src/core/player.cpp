@@ -7,6 +7,10 @@
 #include "sdmanager.h"
 #include "netserver.h"
 #include "timekeeper.h"
+#if defined(USE_DLNA)
+#include "dlna/dlna_playlist.h"
+#include "dlna/dlna_worker.h"
+#endif
 #include "recorder.h"
 #include "../displays/tools/l10n.h"
 #include "../pluginsManager/pluginsManager.h"
@@ -252,6 +256,15 @@ void Player::_play(uint16_t stationId) {
   connproc = true;
   if(isConnected){
     _status = PLAYING;
+#if defined(USE_DLNA)
+    if(config.getMode()==PM_DLNA && stationId) {
+      DlnaEntry entry{};
+      if(dlnaGetPlaylistTrack((uint32_t)stationId - 1, entry) && entry.size &&
+         (!strcmp(entry.mime, "audio/mpeg") || strstr(entry.url, ".mp3"))) {
+        dlnaWorkerReadId3V1(entry.url, entry.size, stationId);
+      }
+    }
+#endif
     config.configPostPlaying(stationId);
 //    setOutputPins(true);
     if (player_on_start_play) player_on_start_play();
