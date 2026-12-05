@@ -4287,18 +4287,55 @@ int Audio::sendBytes(uint8_t* data, size_t len) {
     }
     if(ret < 0) { // Error, skip the frame...
         if(m_codec == CODEC_MP3 && m_streamType == ST_WEBFILE) {
+            int syncOffset = MP3FindSyncWord(data, (int)len);
+            int frameVersion = -1;
+            int frameLayer = -1;
+            int channelMode = -1;
+            int crcPresent = -1;
+            int mainDataBegin = -1;
+            char frameHeader[13] = "not-found";
+            char sideInfo[25] = "not-available";
             char diagData[49];
             size_t diagLen = len < 16 ? len : 16;
             for(size_t i = 0; i < diagLen; i++) {
                 snprintf(diagData + i * 3, sizeof(diagData) - i * 3, "%02X ", data[i]);
             }
             diagData[diagLen * 3] = '\0';
+
+            if(syncOffset >= 0 && len >= (size_t)(syncOffset + 4)) {
+                const uint8_t* header = data + syncOffset;
+                snprintf(frameHeader, sizeof(frameHeader), "%02X%02X%02X%02X",
+                         header[0], header[1], header[2], header[3]);
+                frameVersion = (header[1] >> 3) & 0x03;
+                frameLayer = (header[1] >> 1) & 0x03;
+                channelMode = (header[3] >> 6) & 0x03;
+                crcPresent = (header[1] & 0x01) ? 0 : 1;
+
+                int sideOffset = syncOffset + 4 + (crcPresent ? 2 : 0);
+                int sideLength = frameVersion == 3 ? (channelMode == 3 ? 17 : 32) :
+                                 (frameVersion == 2 || frameVersion == 0) ? (channelMode == 3 ? 9 : 17) : 0;
+                if(frameLayer == 1 && sideLength > 0 && len >= (size_t)(sideOffset + sideLength)) {
+                    if(frameVersion == 3) {
+                        mainDataBegin = (data[sideOffset] << 1) | (data[sideOffset + 1] >> 7);
+                    } else {
+                        mainDataBegin = data[sideOffset];
+                    }
+                    sideInfo[0] = '\0';
+                    size_t sideDumpLen = sideLength < 8 ? sideLength : 8;
+                    for(size_t i = 0; i < sideDumpLen; i++) {
+                        size_t used = strlen(sideInfo);
+                        snprintf(sideInfo + used, sizeof(sideInfo) - used, "%02X ", data[sideOffset + i]);
+                    }
+                }
+            }
+
             int clientAvailable = _client ? _client->available() : -1;
             int clientConnected = _client ? _client->connected() : 0;
-            AUDIO_INFO("MP3 DIAG: err=%d len=%u left=%d consumed=%d InBuff=%u HTTP avail=%d connected=%d Content-Length=%u data=%s",
-                       ret, (unsigned)len, bytesLeft, bytesDecoded,
+            AUDIO_INFO("MP3 DIAG: err=%d len=%u left=%d consumed=%d sync=%d hdr=%s ver=%d layer=%d mode=%d crc=%d mdb=%d side=%s InBuff=%u HTTP avail=%d connected=%d Content-Length=%u audioTime=%u data=%s",
+                       ret, (unsigned)len, bytesLeft, bytesDecoded, syncOffset, frameHeader,
+                       frameVersion, frameLayer, channelMode, crcPresent, mainDataBegin, sideInfo,
                        (unsigned)InBuff.bufferFilled(), clientAvailable, clientConnected,
-                       (unsigned)m_contentlength, diagData);
+                       (unsigned)m_contentlength, (unsigned)m_audioCurrentTime, diagData);
         }
         if(m_f_Log) if(m_codec == CODEC_M4A){log_i("begin not found"); return 1;}
         if (m_spdif_output) spdif_clear_queue();
