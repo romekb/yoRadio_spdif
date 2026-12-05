@@ -3,7 +3,7 @@
 
 #ifdef USE_DLNA
 
-#include <WiFiUDP.h>
+#include <WiFiUdp.h>
 
 #ifndef DLNA_MAX_SERVERS
 #define DLNA_MAX_SERVERS 8
