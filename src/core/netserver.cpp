@@ -44,6 +44,164 @@
 
 //#define CORS_DEBUG //Enable CORS policy: 'Access-Control-Allow-Origin' (for testing)
 
+#ifdef USE_DLNA
+const char dlna_html[] PROGMEM = R"DLNA(
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>yoRadio - DLNA</title>
+<script src="/variables.js"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:16px;background:#111;color:#eee;font:16px Arial,sans-serif}
+main{max-width:760px;margin:auto}h2{margin:4px 0 14px;color:#e3d25f}
+button{border:0;border-radius:6px;padding:9px 13px;margin:3px;background:#333;color:#eee;font-size:15px;cursor:pointer}
+button:disabled{opacity:.35;cursor:default}.primary{background:#a18d22;color:#111;font-weight:bold}
+#status{padding:10px 0;color:#e3d25f;min-height:38px}.panel{background:#1b1b1b;border:1px solid #333;border-radius:8px;padding:12px;margin:12px 0}
+.entry{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 4px;border-bottom:1px solid #333}
+.entry:last-child{border-bottom:0}.entry .name{min-width:0;overflow-wrap:anywhere}.muted{color:#999;font-size:13px}
+#servers button{display:block;width:100%;text-align:left;margin:6px 0}
+#nav{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#pager{display:flex;justify-content:space-between;align-items:center;margin-top:10px}
+a{color:#e3d25f;text-decoration:none}
+</style>
+</head>
+<body>
+<main>
+<h2>DLNA media library</h2>
+<div id="status">Connecting...</div>
+<div class="panel">
+  <div id="topbar">
+    <button id="discover">Discover servers</button>
+    <a href="/" style="float:right;padding:9px">Back to player</a>
+  </div>
+  <div id="servers"></div>
+</div>
+<div class="panel" id="browser" hidden>
+  <div id="nav">
+    <button id="back">Back</button>
+    <span id="path">Root</span>
+    <button class="primary" id="playFolder">Play this folder</button>
+  </div>
+  <div id="listing"></div>
+  <div id="pager">
+    <button id="previous">Previous</button>
+    <span id="pageInfo" class="muted"></span>
+    <button id="next">Next</button>
+  </div>
+</div>
+</main>
+<script>
+(function(){
+  const status=document.getElementById('status');
+  const servers=document.getElementById('servers');
+  const browser=document.getElementById('browser');
+  const listing=document.getElementById('listing');
+  const pathLabel=document.getElementById('path');
+  const playFolder=document.getElementById('playFolder');
+  const backButton=document.getElementById('back');
+  const previous=document.getElementById('previous');
+  const next=document.getElementById('next');
+  const pageInfo=document.getElementById('pageInfo');
+  let ws=null, nav=[{id:'0',title:'Root'}], currentStart=0, currentReturned=0, currentTotal=0;
+  function setStatus(s){status.textContent=s;}
+  function send(command,value){if(ws&&ws.readyState===1)ws.send(command+'='+value);}
+  function connect(){
+    const scheme=location.protocol==='https:'?'wss://':'ws://';
+    ws=new WebSocket(scheme+location.host+'/ws');
+    ws.onopen=function(){
+      if(typeof playerMode!=='undefined' && playerMode==='modedlna'){
+        setStatus('Connected. Searching for DLNA servers...');
+        send('dlnadiscover','1');
+      }else{
+        setStatus('Switch the radio to DLNA mode, then discover servers.');
+      }
+    };
+    ws.onclose=function(){setStatus('WebSocket disconnected. Reload this page to reconnect.');};
+    ws.onerror=function(){setStatus('WebSocket connection error.');};
+    ws.onmessage=function(event){
+      let data;try{data=JSON.parse(event.data);}catch(e){return;}
+      if(!data.dlna_event)return;
+      if(data.dlna_event==='error'){setStatus(data.message||'DLNA error');return;}
+      if(data.dlna_event==='servers'){
+        servers.innerHTML='';
+        if(!data.count){setStatus('No DLNA media servers found.');return;}
+        setStatus('Found '+data.count+' server(s). Select one:');
+        data.servers.forEach(function(server){
+          const button=document.createElement('button');
+          button.textContent=(server.server||'Media server')+' — '+server.location;
+          button.onclick=function(){
+            nav=[{id:'0',title:'Root'}];
+            browser.hidden=true;
+            setStatus('Connecting to '+(server.server||server.location)+'...');
+            send('dlnaselect',String(server.index));
+          };
+          servers.appendChild(button);
+        });
+      }else if(data.dlna_event==='listing'){
+        currentStart=data.startingIndex||0;
+        currentReturned=data.numberReturned||0;
+        currentTotal=data.totalMatches||0;
+        browser.hidden=false;
+        listing.innerHTML='';
+        pathLabel.textContent=nav.map(x=>x.title).join(' / ');
+        backButton.disabled=nav.length<=1;
+        playFolder.disabled=nav[nav.length-1].id==='0';
+        if(!data.entries.length){
+          listing.textContent='This folder is empty.';
+        }else{
+          data.entries.forEach(function(entry){
+            const row=document.createElement('div');row.className='entry';
+            const name=document.createElement('div');name.className='name';
+            name.textContent=(entry.container?'📁 ':'♫ ')+entry.title;
+            row.appendChild(name);
+            if(entry.container){
+              const open=document.createElement('button');open.textContent='Open';
+              open.onclick=function(){nav.push({id:entry.id,title:entry.title});send('dlnabrowse',entry.id);};
+              row.appendChild(open);
+            }else{
+              const type=document.createElement('span');type.className='muted';type.textContent=entry.mime||'audio';
+              row.appendChild(type);
+            }
+            listing.appendChild(row);
+          });
+        }
+        pageInfo.textContent=(currentTotal?((currentStart+1)+'–'+(currentStart+currentReturned)+' of '+currentTotal):'No entries');
+        previous.disabled=currentStart===0;
+        next.disabled=currentStart+currentReturned>=currentTotal||currentReturned===0;
+        setStatus('Library contents loaded.');
+      }else if(data.dlna_event==='playlist'){
+        setStatus('Playlist opened: '+data.tracks+' tracks. Playback started.');
+      }
+    };
+  }
+  document.getElementById('discover').onclick=function(){send('dlnadiscover','1');setStatus('Searching for DLNA servers...');};
+  backButton.onclick=function(){
+    if(nav.length<=1)return;
+    nav.pop();
+    const current=nav[nav.length-1];
+    if(current.id==='0')send('dlnaroot','1');else send('dlnabrowse',current.id);
+  };
+  playFolder.onclick=function(){if(nav.length>1)send('dlnaopen',nav[nav.length-1].id);};
+  previous.onclick=function(){
+    const offset=Math.max(0,currentStart-50);
+    const id=nav[nav.length-1].id;
+    send('dlnapage',id+'|'+offset);
+  };
+  next.onclick=function(){
+    const offset=currentStart+currentReturned;
+    const id=nav[nav.length-1].id;
+    send('dlnapage',id+'|'+offset);
+  };
+  connect();
+})();
+</script>
+</body>
+</html>
+)DLNA";
+#endif
+
 NetServer netserver;
 
 AsyncWebServer webserver(80);
