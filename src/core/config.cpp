@@ -99,14 +99,6 @@ void Config::init() {
   BOOTLOG("CONFIG_VERSION\t%d", store.version);
   store.play_mode = store.play_mode & 0b11;
   if(store.play_mode>MAX_PLAY_MODE) store.play_mode=PM_WEB;
-#if defined(USE_DLNA)
-  // DLNA server/folder selection is runtime-only; do not restore an empty
-  // DLNA session after reboot.
-  if(store.play_mode==PM_DLNA) {
-    store.play_mode=PM_WEB;
-    saveValue(&store.play_mode, store.play_mode, true, true);
-  }
-#endif
   _initHW();
   if (!SPIFFS.begin(true)) {
     Serial.println("##[ERROR]#\tSPIFFS Mount Failed");
@@ -338,20 +330,21 @@ void Config::initPlaylistMode(){
   uint16_t cs = playlistLength();
 #if defined(USE_DLNA)
   if(getMode()==PM_DLNA) {
-    _lastStation = lastDlnaStation;
-    if(cs==0) _lastStation=0;
-    else if(_lastStation==0 || _lastStation>cs) _lastStation=1;
-    lastStation(_lastStation);
-    saveValue(&store.play_mode, store.play_mode, true, true);
-    _bootDone = true;
-    if(_lastStation) loadStation(_lastStation);
-    else {
+    // The worker restores the server and virtual playlist asynchronously
+    // after Wi-Fi and the player have been initialized. Keep the saved index
+    // until that restoration has completed.
+    if(cs>0) {
+      if(lastDlnaStation==0 || lastDlnaStation>cs) lastDlnaStation=1;
+      lastStation(lastDlnaStation);
+      loadStation(lastDlnaStation);
+    } else {
       memset(station.url, 0, sizeof(station.url));
       dlnaUrl[0] = 0;
       memset(station.name, 0, sizeof(station.name));
       strlcpy(station.name, "DLNA", sizeof(station.name));
       station.ovol = 0;
     }
+    _bootDone = true;
     return;
   }
 #endif
@@ -766,6 +759,7 @@ uint8_t Config::setLastStation(uint16_t val) {
 #if defined(USE_DLNA)
   if(getMode()==PM_DLNA) {
     lastStation(val);
+    dlnaSaveResumeTrack(val);
     return (uint8_t)lastDlnaStation;
   }
 #endif
