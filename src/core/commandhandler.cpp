@@ -64,11 +64,12 @@ bool CommandHandler::exec(const char *command, const char *value, uint8_t cid) {
   if (strEquals(command, "mode"))     { config.changeMode(); return true; }
 #endif
 #if defined(USE_DLNA)
-  if (strEquals(command, "dlnadiscover")) return dlnaWorkerDiscover();
-  if (strEquals(command, "dlnaselect"))   return dlnaWorkerSelectServer((uint8_t)atoi(value));
-  if (strEquals(command, "dlnaroot"))     return dlnaWorkerBrowseRoot(0);
-  if (strEquals(command, "dlnabrowse"))   return dlnaWorkerBrowseFolder(value, 0);
+  if (strEquals(command, "dlnadiscover")) return config.getMode()==PM_DLNA && dlnaWorkerDiscover();
+  if (strEquals(command, "dlnaselect"))   return config.getMode()==PM_DLNA && dlnaWorkerSelectServer((uint8_t)atoi(value));
+  if (strEquals(command, "dlnaroot"))     return config.getMode()==PM_DLNA && dlnaWorkerBrowseRoot(0);
+  if (strEquals(command, "dlnabrowse"))   return config.getMode()==PM_DLNA && dlnaWorkerBrowseFolder(value, 0);
   if (strEquals(command, "dlnapage")) {
+    if(config.getMode()!=PM_DLNA) return false;
     char request[200];
     strlcpy(request, value, sizeof(request));
     char* separator = strchr(request, '|');
@@ -76,7 +77,7 @@ bool CommandHandler::exec(const char *command, const char *value, uint8_t cid) {
     *separator++ = 0;
     return dlnaWorkerBrowseFolder(request, strtoul(separator, nullptr, 10));
   }
-  if (strEquals(command, "dlnaopen"))     return dlnaWorkerOpenPlaylist(value);
+  if (strEquals(command, "dlnaopen"))     return config.getMode()==PM_DLNA && dlnaWorkerOpenPlaylist(value);
 #endif
   if (strEquals(command, "reset") && cid==0)    { config.reset(); return true; }
   if (strEquals(command, "ballance")) { config.setBalance(atoi(value)); return true; }

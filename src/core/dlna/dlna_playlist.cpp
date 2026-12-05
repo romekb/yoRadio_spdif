@@ -15,15 +15,8 @@ static DlnaBrowsePage* s_page = nullptr;
 static uint32_t s_pageStart = UINT32_MAX;
 
 uint8_t dlnaDiscoverServers(uint32_t timeoutMs) {
-  s_serverSelected = false;
-  s_controlUrl = "";
-  s_playlistObjectId = "";
-  s_playlistTrackCount = 0;
-  s_pageStart = UINT32_MAX;
-  if (s_page) {
-    s_client.freeBrowsePage(s_page);
-    s_page = nullptr;
-  }
+  // Refresh the server list without invalidating an active server/folder
+  // selection. Playback may continue while SSDP discovery is running.
   s_serverCount = s_client.discover(s_servers, DLNA_MAX_SERVERS, timeoutMs);
   return s_serverCount;
 }
