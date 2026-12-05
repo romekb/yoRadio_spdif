@@ -80,13 +80,21 @@ bool dlnaServerSelected() {
   return s_serverSelected;
 }
 
-bool dlnaBrowseRoot(DlnaBrowsePage* page) {
-  return s_serverSelected && s_client.browse(s_controlUrl, "0", 0, page);
+DlnaBrowsePage* dlnaCreateBrowsePage() {
+  return s_client.createBrowsePage();
 }
 
-bool dlnaBrowseFolder(const char* objectId, DlnaBrowsePage* page) {
+void dlnaFreeBrowsePage(DlnaBrowsePage* page) {
+  s_client.freeBrowsePage(page);
+}
+
+bool dlnaBrowseRoot(DlnaBrowsePage* page, uint32_t startingIndex) {
+  return s_serverSelected && s_client.browse(s_controlUrl, "0", startingIndex, page);
+}
+
+bool dlnaBrowseFolder(const char* objectId, DlnaBrowsePage* page, uint32_t startingIndex) {
   if (!s_serverSelected || !objectId || !objectId[0] || !page) return false;
-  return s_client.browse(s_controlUrl, objectId, 0, page);
+  return s_client.browse(s_controlUrl, objectId, startingIndex, page);
 }
 
 bool dlnaOpenPlaylist(const char* objectId, uint32_t& trackCount) {

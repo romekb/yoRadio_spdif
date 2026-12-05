@@ -11,9 +11,11 @@ bool dlnaSelectServer(uint8_t index);
 void dlnaDisconnectServer();
 bool dlnaServerSelected();
 
-// Directory browsing
-bool dlnaBrowseRoot(DlnaBrowsePage* page);
-bool dlnaBrowseFolder(const char* objectId, DlnaBrowsePage* page);
+// Directory browsing. Browse pages are allocated in PSRAM.
+DlnaBrowsePage* dlnaCreateBrowsePage();
+void dlnaFreeBrowsePage(DlnaBrowsePage* page);
+bool dlnaBrowseRoot(DlnaBrowsePage* page, uint32_t startingIndex = 0);
+bool dlnaBrowseFolder(const char* objectId, DlnaBrowsePage* page, uint32_t startingIndex = 0);
 
 // Virtual playlist. The selected folder is treated as an ordered playlist.
 // The folder is expected to contain audio tracks directly (no nested folders).

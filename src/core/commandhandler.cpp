@@ -9,6 +9,9 @@
 #include "telnet.h"
 #include "network.h"
 #include "recorder.h"
+#if defined(USE_DLNA)
+#include "dlna/dlna_worker.h"
+#endif
 
 #if DSP_MODEL==DSP_DUMMY
 #define DUMMYDISPLAY
@@ -59,6 +62,21 @@ bool CommandHandler::exec(const char *command, const char *value, uint8_t cid) {
   if (strEquals(command, "volp"))     { player.stepVol(true); return true; }
 #ifdef USE_SD
   if (strEquals(command, "mode"))     { config.changeMode(); return true; }
+#endif
+#if defined(USE_DLNA)
+  if (strEquals(command, "dlnadiscover")) return dlnaWorkerDiscover();
+  if (strEquals(command, "dlnaselect"))   return dlnaWorkerSelectServer((uint8_t)atoi(value));
+  if (strEquals(command, "dlnaroot"))     return dlnaWorkerBrowseRoot(0);
+  if (strEquals(command, "dlnabrowse"))   return dlnaWorkerBrowseFolder(value, 0);
+  if (strEquals(command, "dlnapage")) {
+    char request[200];
+    strlcpy(request, value, sizeof(request));
+    char* separator = strchr(request, '|');
+    if (!separator) return false;
+    *separator++ = 0;
+    return dlnaWorkerBrowseFolder(request, strtoul(separator, nullptr, 10));
+  }
+  if (strEquals(command, "dlnaopen"))     return dlnaWorkerOpenPlaylist(value);
 #endif
   if (strEquals(command, "reset") && cid==0)    { config.reset(); return true; }
   if (strEquals(command, "ballance")) { config.setBalance(atoi(value)); return true; }

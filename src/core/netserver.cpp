@@ -370,7 +370,7 @@ void NetServer::onWsMessage(void *arg, uint8_t *data, size_t len, uint8_t client
   AwsFrameInfo *info = (AwsFrameInfo*)arg;
   if (info->final && info->index == 0 && info->len == len && info->opcode == WS_TEXT) {
     data[len] = 0;
-    if (config.parseWsCommand((const char*)data, _wscmd, _wsval, 65)) {
+    if (config.parseWsCommand((const char*)data, _wscmd, _wsval, sizeof(_wscmd))) {
       if (strcmp(_wscmd, "ping") == 0) {
         websocket.text(clientId, "{\"pong\": 1}");
         return;

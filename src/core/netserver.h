@@ -114,7 +114,7 @@ class NetServer {
   private:
     requestType_e request;
     QueueHandle_t nsQueue;
-    char _wscmd[65], _wsval[65];
+    char _wscmd[200], _wsval[200];
     char wsBuf[BUFLEN*2];
     int rssi;
     uint32_t playerBufMax;
