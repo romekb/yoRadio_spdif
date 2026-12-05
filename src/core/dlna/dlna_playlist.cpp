@@ -194,8 +194,9 @@ bool dlnaGetPlaylistTrack(uint32_t index, DlnaEntry& entry) {
   return true;
 }
 
-bool dlnaGetCachedPlaylistTrack(uint32_t index, DlnaEntry& entry) {
-  if (!s_pageMutex || xSemaphoreTake(s_pageMutex, 0) != pdTRUE) return false;
+bool dlnaGetCachedPlaylistTitle(uint32_t index, char* title, size_t titleSize) {
+  if (!title || !titleSize || !s_pageMutex ||
+      xSemaphoreTake(s_pageMutex, 0) != pdTRUE) return false;
   if (!s_serverSelected || !s_playlistObjectId.length() || !s_page ||
       index >= s_playlistTrackCount) {
     xSemaphoreGive(s_pageMutex);
@@ -209,11 +210,12 @@ bool dlnaGetCachedPlaylistTrack(uint32_t index, DlnaEntry& entry) {
   }
 
   const uint32_t offset = index - s_pageStart;
-  if (offset >= s_page->count || s_page->entries[offset].isContainer || !s_page->entries[offset].url[0]) {
+  if (offset >= s_page->count || s_page->entries[offset].isContainer ||
+      !s_page->entries[offset].url[0]) {
     xSemaphoreGive(s_pageMutex);
     return false;
   }
-  entry = s_page->entries[offset];
+  strlcpy(title, s_page->entries[offset].title, titleSize);
   xSemaphoreGive(s_pageMutex);
   return true;
 }
