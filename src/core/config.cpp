@@ -897,10 +897,6 @@ char * Config::stationByNum(uint16_t num){
       if(store.numplaylist && display.mode()==PLAYER)
         snprintf(_stationBuf, sizeof(_stationBuf), "%u:", (unsigned)num);
       strlcat(_stationBuf, title, sizeof(_stationBuf));
-    } else if(num) {
-      // Never perform SOAP/HTTP from the display task. Ask the DLNA worker
-      // to populate the missing 50-track cache page asynchronously.
-      dlnaWorkerRequestPlaylistPage((uint32_t)num-1);
     }
     return _stationBuf;
   }
