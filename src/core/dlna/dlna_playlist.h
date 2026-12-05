@@ -33,6 +33,8 @@ bool dlnaBrowseFolder(const char* objectId, DlnaBrowsePage* page, uint32_t start
 // The folder is expected to contain audio tracks directly (no nested folders).
 bool dlnaOpenPlaylist(const char* objectId, uint32_t& trackCount);
 bool dlnaGetPlaylistTrack(uint32_t index, DlnaEntry& entry);
+// Non-blocking cache-only accessor for display/UI tasks.
+bool dlnaGetCachedPlaylistTrack(uint32_t index, DlnaEntry& entry);
 void dlnaClosePlaylist();
 uint32_t dlnaPlaylistTrackCount();
 const char* dlnaPlaylistObjectId();
