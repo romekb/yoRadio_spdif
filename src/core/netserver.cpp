@@ -617,9 +617,19 @@ void handleNotFound(AsyncWebServerRequest * request) {
     request->send(200, "image/x-icon", "data:,");
     return;
   }
+#ifdef USE_DLNA
+  if (request->url() == "/dlna.html") {
+    request->send_P(200, "text/html", dlna_html);
+    return;
+  }
+#endif
   if (request->url() == "/variables.js") {
-    char variablesBuffer[128];
-    snprintf(variablesBuffer, sizeof(variablesBuffer), "var yoVersion='%s';\nvar formAction='%s';\nvar playMode='%s';\n", YOVERSION, (network.status == CONNECTED && !config.emptyFS)?"webboard":"", (network.status == CONNECTED)?"player":"ap");
+    char variablesBuffer[160];
+    const char* playerMode = config.getMode()==PM_SDCARD?"modesd":"modeweb";
+#if defined(USE_DLNA)
+    if(config.getMode()==PM_DLNA) playerMode = "modedlna";
+#endif
+    snprintf(variablesBuffer, sizeof(variablesBuffer), "var yoVersion='%s';\nvar formAction='%s';\nvar playMode='%s';\nvar playerMode='%s';\n", YOVERSION, (network.status == CONNECTED && !config.emptyFS)?"webboard":"", (network.status == CONNECTED)?"player":"ap", playerMode);
     request->send(200, "text/html", variablesBuffer);
     return;
   }
