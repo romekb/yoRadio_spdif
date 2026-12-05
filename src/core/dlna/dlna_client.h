@@ -8,6 +8,9 @@
 #ifndef DLNA_MAX_SERVERS
 #define DLNA_MAX_SERVERS 8
 #endif
+#ifndef DLNA_PAGE_SIZE
+#define DLNA_PAGE_SIZE 50
+#endif
 
 struct DlnaServer {
   char location[192];
@@ -16,14 +19,34 @@ struct DlnaServer {
   char searchTarget[96];
 };
 
+struct DlnaEntry {
+  char id[128];
+  char title[160];
+  char url[512];
+  char mime[64];
+  bool isContainer;
+};
+
+struct DlnaBrowsePage {
+  uint32_t startingIndex;
+  uint32_t numberReturned;
+  uint32_t totalMatches;
+  uint8_t count;
+  DlnaEntry entries[DLNA_PAGE_SIZE];
+};
+
 class DlnaClient {
 public:
-  // Sends an SSDP M-SEARCH and collects distinct MediaServer responses.
-  // The caller supplies a fixed-size array; no heap allocation is needed.
   uint8_t discover(DlnaServer* servers, uint8_t capacity, uint32_t timeoutMs = 3000);
-
-  // Resolves the ContentDirectory control URL from a device description.
   bool resolveContentDirectory(const DlnaServer& server, String& controlUrl);
+
+  // Allocate page storage from PSRAM. Caller must release it with freeBrowsePage().
+  DlnaBrowsePage* createBrowsePage();
+  void freeBrowsePage(DlnaBrowsePage* page);
+
+  // BrowseDirectChildren. Each call fetches at most DLNA_PAGE_SIZE entries.
+  bool browse(const String& controlUrl, const String& objectId,
+              uint32_t startingIndex, DlnaBrowsePage* page);
 
 private:
   bool parseResponse(char* response, DlnaServer& server);

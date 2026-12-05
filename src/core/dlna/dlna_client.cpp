@@ -6,6 +6,8 @@
 #include <WiFiClient.h>
 #include <HTTPClient.h>
 #include <strings.h>
+#include <stdlib.h>
+#include <esp_heap_caps.h>
 
 static const IPAddress DLNA_SSDP_ADDRESS(239, 255, 255, 250);
 static const uint16_t DLNA_SSDP_PORT = 1900;
@@ -237,6 +239,252 @@ bool DlnaClient::resolveContentDirectory(const DlnaServer& server, String& contr
 
   Serial.println("[DLNA][DESC] ContentDirectory service not found");
   return false;
+}
+
+
+static String dlnaXmlEscape(const String& input) {
+  String out;
+  out.reserve(input.length() + 16);
+  for (size_t i = 0; i < input.length(); ++i) {
+    switch (input[i]) {
+      case '&': out += "&amp;"; break;
+      case '<': out += "&lt;"; break;
+      case '>': out += "&gt;"; break;
+      case '"': out += "&quot;"; break;
+      case '\'': out += "&apos;"; break;
+      default: out += input[i]; break;
+    }
+  }
+  return out;
+}
+
+static void dlnaDecodeEntities(String& value) {
+  // Decode ampersand last to avoid decoding nested entities twice.
+  value.replace("&lt;", "<");
+  value.replace("&gt;", ">");
+  value.replace("&quot;", String((char)34));
+  value.replace("&apos;", "'");
+  value.replace("&#39;", "'");
+  value.replace("&amp;", "&");
+}
+
+static String dlnaElementText(const String& xml, const char* localName, int from, int limit) {
+  String wanted = String(":") + localName;
+  int p = from;
+  while ((p = xml.indexOf('<', p)) >= 0 && p < limit) {
+    int nameStart = p + 1;
+    if (nameStart < xml.length() && xml[nameStart] == '/') { p = nameStart + 1; continue; }
+    int nameEnd = nameStart;
+    while (nameEnd < xml.length() && (isalnum((uint8_t)xml[nameEnd]) || xml[nameEnd] == ':' || xml[nameEnd] == '_' || xml[nameEnd] == '-')) ++nameEnd;
+    String qname = xml.substring(nameStart, nameEnd);
+    bool match = qname == localName || (qname.endsWith(wanted));
+    if (match) {
+      int openEnd = xml.indexOf('>', nameEnd);
+      if (openEnd < 0 || openEnd >= limit) return String();
+      String closeTag = String("</") + qname + ">";
+      int close = xml.indexOf(closeTag, openEnd + 1);
+      if (close < 0 || close > limit) return String();
+      String value = xml.substring(openEnd + 1, close);
+      value.trim();
+      dlnaDecodeEntities(value);
+      return value;
+    }
+    p = nameEnd > p ? nameEnd : p + 1;
+  }
+  return String();
+}
+
+static String dlnaAttribute(const String& xml, int tagStart, int tagEnd, const char* name) {
+  String key = String(name) + "=";
+  int p = xml.indexOf(key, tagStart);
+  if (p < 0 || p >= tagEnd) return String();
+  p += key.length();
+  if (p >= tagEnd || (xml[p] != '"' && xml[p] != '\'')) return String();
+  char quote = xml[p++];
+  int end = xml.indexOf(quote, p);
+  if (end < 0 || end > tagEnd) return String();
+  String value = xml.substring(p, end);
+  dlnaDecodeEntities(value);
+  return value;
+}
+
+static bool dlnaCopy(char* dst, size_t dstSize, const String& src) {
+  if (!dst || dstSize == 0 || !src.length() || src.length() >= dstSize) return false;
+  memcpy(dst, src.c_str(), src.length() + 1);
+  return true;
+}
+
+static bool dlnaAudioMime(const String& mime) {
+  String m = mime;
+  m.toLowerCase();
+  return m.startsWith("audio/") ||
+         m == "application/ogg" ||
+         m == "application/x-flac";
+}
+
+static int dlnaResourceScore(const String& protocolInfo, const String& url) {
+  String p = protocolInfo;
+  p.toLowerCase();
+  String u = url;
+  u.toLowerCase();
+  if (p.indexOf("http-get") < 0) return -1;
+  if (p.indexOf("audio/mpeg") >= 0 || u.endsWith(".mp3")) return 100;
+  if (p.indexOf("audio/aac") >= 0 || p.indexOf("audio/mp4") >= 0 || u.endsWith(".aac") || u.endsWith(".m4a")) return 90;
+  if (p.indexOf("audio/flac") >= 0 || p.indexOf("audio/x-flac") >= 0 || u.endsWith(".flac")) return 85;
+  if (p.indexOf("audio/ogg") >= 0 || p.indexOf("application/ogg") >= 0 || u.endsWith(".ogg") || u.endsWith(".oga")) return 80;
+  return dlnaAudioMime(p.substring(p.lastIndexOf(':') + 1)) ? 50 : -1;
+}
+
+static bool dlnaParseEntry(const String& didl, int entryStart, int entryEnd, bool isContainer, DlnaEntry& entry) {
+  String id = dlnaAttribute(didl, entryStart, entryEnd, "id");
+  String title = dlnaElementText(didl, "title", entryStart, entryEnd);
+  if (!dlnaCopy(entry.id, sizeof(entry.id), id) ||
+      !dlnaCopy(entry.title, sizeof(entry.title), title)) return false;
+
+  entry.isContainer = isContainer;
+  entry.url[0] = 0;
+  entry.mime[0] = 0;
+
+  if (isContainer) return true;
+
+  int bestScore = -1;
+  int p = entryStart;
+  while ((p = didl.indexOf("<res", p)) >= 0 && p < entryEnd) {
+    int tagEnd = didl.indexOf('>', p);
+    if (tagEnd < 0 || tagEnd >= entryEnd) break;
+    int close = didl.indexOf("</res>", tagEnd + 1);
+    if (close < 0 || close >= entryEnd) break;
+    String url = didl.substring(tagEnd + 1, close);
+    url.trim();
+    dlnaDecodeEntities(url);
+    String protocol = dlnaAttribute(didl, p, tagEnd, "protocolInfo");
+    int score = dlnaResourceScore(protocol, url);
+    if (score > bestScore && url.length() && url.length() < sizeof(entry.url)) {
+      String mime = protocol.substring(protocol.lastIndexOf(':') + 1);
+      int semi = mime.indexOf(';');
+      if (semi >= 0) mime.remove(semi);
+      if (dlnaCopy(entry.url, sizeof(entry.url), url)) {
+        if (mime.length() < sizeof(entry.mime)) dlnaCopy(entry.mime, sizeof(entry.mime), mime);
+        bestScore = score;
+      }
+    }
+    p = close + 6;
+  }
+  return bestScore >= 0;
+}
+
+DlnaBrowsePage* DlnaClient::createBrowsePage() {
+  DlnaBrowsePage* page = (DlnaBrowsePage*)heap_caps_calloc(1, sizeof(DlnaBrowsePage), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  if (!page) page = (DlnaBrowsePage*)calloc(1, sizeof(DlnaBrowsePage));
+  return page;
+}
+
+void DlnaClient::freeBrowsePage(DlnaBrowsePage* page) {
+  if (page) free(page);
+}
+
+bool DlnaClient::browse(const String& controlUrl, const String& objectId,
+                        uint32_t startingIndex, DlnaBrowsePage* page) {
+  if (!page || !controlUrl.length() || !objectId.length()) return false;
+  memset(page, 0, sizeof(DlnaBrowsePage));
+  page->startingIndex = startingIndex;
+
+  static const size_t SOAP_MAX_SIZE = 49152;
+  String soap;
+  soap.reserve(512 + objectId.length() * 6);
+  soap += "<?xml version=\"1.0\" encoding=\"utf-8\"?>";
+  soap += "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body>";
+  soap += "<u:Browse xmlns:u=\"urn:schemas-upnp-org:service:ContentDirectory:1\"><ObjectID>";
+  soap += dlnaXmlEscape(objectId);
+  soap += "</ObjectID><BrowseFlag>BrowseDirectChildren</BrowseFlag><Filter>*</Filter><StartingIndex>";
+  soap += String(startingIndex);
+  soap += "</StartingIndex><RequestedCount>" + String(DLNA_PAGE_SIZE) + "</RequestedCount><SortCriteria></SortCriteria></u:Browse></s:Body></s:Envelope>";
+
+  WiFiClient client;
+  HTTPClient http;
+  http.setConnectTimeout(4000);
+  http.setTimeout(8000);
+  if (!http.begin(client, controlUrl)) return false;
+  http.addHeader("Content-Type", "text/xml; charset=\"utf-8\"");
+  http.addHeader("SOAPACTION", "\"urn:schemas-upnp-org:service:ContentDirectory:1#Browse\"");
+
+  int code = http.POST((uint8_t*)soap.c_str(), soap.length());
+  if (code != HTTP_CODE_OK) {
+    Serial.printf("[DLNA][BROWSE] HTTP status: %d\n", code);
+    http.end();
+    return false;
+  }
+
+  int contentLength = http.getSize();
+  if (contentLength > (int)SOAP_MAX_SIZE) {
+    http.end();
+    Serial.printf("[DLNA][BROWSE] SOAP response too large: %d bytes\n", contentLength);
+    return false;
+  }
+
+  String response;
+  response.reserve(contentLength > 0 ? (size_t)contentLength : 4096);
+  Stream* stream = http.getStreamPtr();
+  uint32_t lastData = millis();
+  bool tooLarge = false;
+  while (stream && (http.connected() || stream->available())) {
+    while (stream->available()) {
+      int ch = stream->read();
+      if (ch < 0) break;
+      if (response.length() >= SOAP_MAX_SIZE) { tooLarge = true; break; }
+      response += (char)ch;
+      lastData = millis();
+    }
+    if (tooLarge || (uint32_t)(millis() - lastData) > 8000) break;
+    if (!stream->available()) delay(1);
+  }
+  http.end();
+  if (tooLarge || !response.length()) return false;
+  if (contentLength >= 0 && response.length() != (size_t)contentLength) {
+    Serial.println("[DLNA][BROWSE] Incomplete SOAP response");
+    return false;
+  }
+
+  String nr = extractTag(response, "NumberReturned");
+  String total = extractTag(response, "TotalMatches");
+  page->numberReturned = nr.toInt();
+  page->totalMatches = total.toInt();
+
+  String didl = extractTag(response, "Result");
+  if (!didl.length()) return page->numberReturned == 0;
+  dlnaDecodeEntities(didl);
+
+  int pos = 0;
+  while (page->count < DLNA_PAGE_SIZE) {
+    int c = didl.indexOf("<container", pos);
+    int i = didl.indexOf("<item", pos);
+    bool isContainer = c >= 0 && (i < 0 || c < i);
+    int start = isContainer ? c : i;
+    if (start < 0) break;
+
+    const char* closeName = isContainer ? "</container>" : "</item>";
+    int end = didl.indexOf(closeName, start);
+    if (end < 0) break;
+    int after = end + strlen(closeName);
+
+    DlnaEntry candidate{};
+    if (dlnaParseEntry(didl, start, after, isContainer, candidate)) {
+      page->entries[page->count++] = candidate;
+    }
+    pos = after;
+  }
+
+  if (page->numberReturned && page->count == 0) {
+    Serial.printf("[DLNA][BROWSE] Server returned %lu objects but none were usable\n",
+                  (unsigned long)page->numberReturned);
+  } else {
+    Serial.printf("[DLNA][BROWSE] %lu/%lu entries from %lu (parsed %u)\n",
+                  (unsigned long)page->numberReturned,
+                  (unsigned long)page->totalMatches,
+                  (unsigned long)startingIndex,
+                  page->count);
+  }
+  return true;
 }
 
 #endif // USE_DLNA
