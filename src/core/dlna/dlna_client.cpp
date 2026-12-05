@@ -352,6 +352,7 @@ static bool dlnaParseEntry(const String& didl, int entryStart, int entryEnd, boo
   entry.isContainer = isContainer;
   entry.url[0] = 0;
   entry.mime[0] = 0;
+  entry.size = 0;
 
   if (isContainer) return true;
 
@@ -373,6 +374,8 @@ static bool dlnaParseEntry(const String& didl, int entryStart, int entryEnd, boo
       if (semi >= 0) mime.remove(semi);
       if (dlnaCopy(entry.url, sizeof(entry.url), url)) {
         if (mime.length() < sizeof(entry.mime)) dlnaCopy(entry.mime, sizeof(entry.mime), mime);
+        String resourceSize = dlnaAttribute(didl, p, tagEnd, "size");
+        entry.size = resourceSize.length() ? (uint32_t)strtoul(resourceSize.c_str(), nullptr, 10) : 0;
         bestScore = score;
       }
     }
