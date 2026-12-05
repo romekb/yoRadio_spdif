@@ -127,7 +127,7 @@ bool dlnaGetPlaylistTrack(uint32_t index, DlnaEntry& entry) {
   }
 
   uint32_t offset = index - s_pageStart;
-  if (offset >= s_page->count || s_page->entries[offset].isContainer) return false;
+  if (offset >= s_page->count || s_page->entries[offset].isContainer || !s_page->entries[offset].url[0]) return false;
   entry = s_page->entries[offset];
   return true;
 }
