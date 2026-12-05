@@ -1,5 +1,6 @@
 #ifndef netserver_h
 #define netserver_h
+#include "options.h"
 #include "../AsyncWebServer/ESPAsyncWebServer.h"
 #define APPEND_GROUP(name) strlcat(nsBuf, "\"" name "\",", sizeof(nsBuf))
 
@@ -86,6 +87,7 @@ const char dlna_html[] PROGMEM = R"DLNA(
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>yoRadio - DLNA</title>
+<script src="/variables.js"></script>
 <style>
 *{box-sizing:border-box}body{margin:0;padding:16px;background:#111;color:#eee;font:16px Arial,sans-serif}
 main{max-width:760px;margin:auto}h2{margin:4px 0 14px;color:#e3d25f}
@@ -165,6 +167,8 @@ a{color:#e3d25f;text-decoration:none}
           const button=document.createElement('button');
           button.textContent=(server.server||'Media server')+' — '+server.location;
           button.onclick=function(){
+            nav=[{id:'0',title:'Root'}];
+            browser.hidden=true;
             setStatus('Connecting to '+(server.server||server.location)+'...');
             send('dlnaselect',String(server.index));
           };
