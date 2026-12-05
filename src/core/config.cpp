@@ -849,7 +849,9 @@ bool Config::loadStation(uint16_t ls) {
        strlen(entry.url)>=sizeof(dlnaUrl)) return false;
     strlcpy(dlnaUrl, entry.url, sizeof(dlnaUrl));
     strlcpy(station.url, entry.url, sizeof(station.url));
-    strlcpy(station.name, entry.title, sizeof(station.name));
+    station.name[0] = 0;
+    if(store.numplaylist) snprintf(station.name, sizeof(station.name), "%u:", (unsigned)ls);
+    strlcat(station.name, entry.title, sizeof(station.name));
     station.ovol = 0;
     station.bitrate = 0;
     lastStation(ls);
