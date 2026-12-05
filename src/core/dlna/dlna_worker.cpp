@@ -184,7 +184,7 @@ static void dlnaReadId3V1(const DlnaJob& job) {
   http.addHeader("Range", range);
   const int code = http.GET();
   if(code != 206 || http.getSize() != 256) {
-    Serial.printf("[DLNA][ID3v1] Range request failed: HTTP %d, length %d\\n", code, http.getSize());
+    Serial.printf("[DLNA][ID3v1] Range request failed: HTTP %d, length %d\n", code, http.getSize());
     http.end();
     return;
   }
@@ -212,7 +212,7 @@ static void dlnaReadId3V1(const DlnaJob& job) {
   }
   http.end();
   if(received != sizeof(tail)) {
-    Serial.printf("[DLNA][ID3v1] Incomplete tail: %u/256 bytes\\n", (unsigned)received);
+    Serial.printf("[DLNA][ID3v1] Incomplete tail: %u/256 bytes\n", (unsigned)received);
     return;
   }
 
@@ -245,7 +245,7 @@ static void dlnaReadId3V1(const DlnaJob& job) {
   if(config.getMode() != PM_DLNA || config.lastStation() != job.track ||
      strcmp(config.dlnaUrl, job.url) != 0) return;
 
-  Serial.printf("[DLNA][ID3v1] %s\\n", streamTitle);
+  Serial.printf("[DLNA][ID3v1] %s\n", streamTitle);
   audio_showstreamtitle(streamTitle);
 }
 
