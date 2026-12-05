@@ -3,6 +3,7 @@
 
 #include "dlna_worker.h"
 #include "../config.h"
+#include "../display.h"
 #include "../player.h"
 #include "../netserver.h"
 #include <string.h>
