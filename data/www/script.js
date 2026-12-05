@@ -78,8 +78,8 @@ function onMessage(event) {
       modesd = data.playermode=='modesd';
       modedlna = data.playermode=='modedlna';
       classEach('modeitem', function(el){ el.classList.add('hidden') });
-      if(modedlna) showById(['plsvg','modesd'],['sdsvg','dlnasvg']);
-      else if(modesd) showById(['modesd', 'dlnasvg'],['plsvg','sdsvg']);
+      if(modedlna) showById(['dlnasvg','modesd'],['plsvg','sdsvg']);
+      else if(modesd) showById(['modesd', 'plsvg'],['dlnasvg','sdsvg']);
       else showById(['modeweb','sdsvg','bitinfo'],['plsvg','dlnasvg','snuffle']);
       showById(['volslider'],['sdslider']);
       getId('toggleplaylist').classList.remove('active');
