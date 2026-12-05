@@ -757,6 +757,12 @@ void Config::setBalance(int8_t balance) {
 }
 
 uint8_t Config::setLastStation(uint16_t val) {
+#if defined(USE_DLNA)
+  if(getMode()==PM_DLNA) {
+    lastStation(val);
+    return (uint8_t)lastDlnaStation;
+  }
+#endif
   if(store.lastStation != val) saveValue(&store.recallStation, store.lastStation);
   lastStation(val);
   return store.lastStation;
