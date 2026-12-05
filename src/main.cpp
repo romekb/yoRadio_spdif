@@ -110,7 +110,7 @@ void setup() {
   #endif
   if (config.getMode()==PM_SDCARD) player.initHeaders(config.station.url);
   player.lockOutput=false;
-  if (config.store.smartstart == 1) {
+  if (config.store.smartstart == 1 && config.getMode()!=PM_DLNA) {
     player.sendCommand({PR_PLAY, config.lastStation()});
   }
   #if CLOCK_TTS_ENABLED
