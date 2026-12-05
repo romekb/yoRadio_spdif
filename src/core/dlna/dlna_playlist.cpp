@@ -20,6 +20,10 @@ uint8_t dlnaDiscoverServers(uint32_t timeoutMs) {
   s_playlistObjectId = "";
   s_playlistTrackCount = 0;
   s_pageStart = UINT32_MAX;
+  if (s_page) {
+    s_client.freeBrowsePage(s_page);
+    s_page = nullptr;
+  }
   s_serverCount = s_client.discover(s_servers, DLNA_MAX_SERVERS, timeoutMs);
   return s_serverCount;
 }
@@ -38,6 +42,10 @@ bool dlnaSelectServer(uint8_t index) {
   s_playlistObjectId = "";
   s_playlistTrackCount = 0;
   s_pageStart = UINT32_MAX;
+  if (s_page) {
+    s_client.freeBrowsePage(s_page);
+    s_page = nullptr;
+  }
   if (index >= s_serverCount) return false;
 
   if (!s_client.resolveContentDirectory(s_servers[index], s_controlUrl)) {
@@ -62,6 +70,10 @@ void dlnaDisconnectServer() {
   s_playlistObjectId = "";
   s_playlistTrackCount = 0;
   s_pageStart = UINT32_MAX;
+  if (s_page) {
+    s_client.freeBrowsePage(s_page);
+    s_page = nullptr;
+  }
 }
 
 bool dlnaServerSelected() {
@@ -124,6 +136,10 @@ void dlnaClosePlaylist() {
   s_playlistObjectId = "";
   s_playlistTrackCount = 0;
   s_pageStart = UINT32_MAX;
+  if (s_page) {
+    s_client.freeBrowsePage(s_page);
+    s_page = nullptr;
+  }
 }
 
 uint32_t dlnaPlaylistTrackCount() {
