@@ -5463,7 +5463,10 @@ bool Audio::readID3V1Tag(){
             strcpy(chbuf, title);
             if(strlen(artist)) {strcat(chbuf, " - "); strcat(chbuf, artist); }
             if(strlen(album))  {strcat(chbuf, ", "); strcat(chbuf, album); }
-            if(strlen(chbuf)) audio_showstreamtitle(chbuf);
+            if(strlen(chbuf)) {
+                if(audio_id3v1) audio_id3v1(chbuf);
+                else if(audio_showstreamtitle) audio_showstreamtitle(chbuf);
+            }
         }
         return true;
     }
@@ -5493,7 +5496,10 @@ bool Audio::readID3V1Tag(){
             strcpy(chbuf, title);
             if(strlen(artist)) {strcat(chbuf, " - "); strcat(chbuf, artist); }
             if(strlen(album))  {strcat(chbuf, ", "); strcat(chbuf, album); }
-            if(strlen(chbuf)) audio_showstreamtitle(chbuf);
+            if(strlen(chbuf)) {
+                if(audio_id3v1) audio_id3v1(chbuf);
+                else if(audio_showstreamtitle) audio_showstreamtitle(chbuf);
+            }
         }
         return true;
     }
