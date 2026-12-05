@@ -84,16 +84,16 @@ function onMessage(event) {
       getId('dlnasvg').classList.toggle('hidden', !modesd);
       getId('globesvg').classList.toggle('hidden', !modedlna);
 
-      // Preserve the original playlist-button icon handling.
-      if(modedlna) showById(['globesvg'],['dlnasvg','plsvg','sdsvg']);
-      else if(modesd) showById(['plsvg'],['globesvg','sdsvg']);
-      else showById(['sdsvg','bitinfo'],['plsvg','dlnasvg','globesvg','snuffle']);
+      // Top-left button: playlist in WEB/SD, DLNA media icon in DLNA.
+      if(modedlna) showById(['dlnaplsvg'],['plsvg','sdsvg']);
+      else if(modesd) showById(['plsvg'],['dlnaplsvg','sdsvg']);
+      else showById(['sdsvg','bitinfo'],['dlnaplsvg','plsvg','dlnasvg','globesvg','snuffle']);
       showById(['volslider'],['sdslider']);
       getId('toggleplaylist').classList.remove('active');
       getId('toggleplaylist').dataset.command = modedlna ? 'dlna' : 'toggle';
       generatePlaylist(`http://${hostname}/data/playlist.csv`+"?"+new Date().getTime());
-      // Add hiding elements with modeweb class in SD mode
-      classEach('modeweb', function(el){ el.classList.toggle('hidden', modesd); });
+      // WEB-only controls (including station search) are hidden in SD and DLNA.
+      classEach('modeweb', function(el){ el.classList.toggle('hidden', modesd || modedlna); });
       const recbutton = getId('recbutton');
       if(recbutton) recbutton.classList.toggle('hidden', modesd || modedlna);
       return;
