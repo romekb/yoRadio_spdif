@@ -8,6 +8,8 @@
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
+#include <WiFiClient.h>
+#include <HTTPClient.h>
 
 #ifndef DLNA_WORKER_STACK
 #define DLNA_WORKER_STACK 16384
@@ -22,6 +24,7 @@ enum DlnaJobType : uint8_t {
   DLNA_JOB_ROOT,
   DLNA_JOB_FOLDER,
   DLNA_JOB_OPEN,
+  DLNA_JOB_ID3V1,
   DLNA_JOB_RESTORE
 };
 
@@ -29,7 +32,10 @@ struct DlnaJob {
   DlnaJobType type;
   uint8_t serverIndex;
   uint32_t startingIndex;
+  uint32_t fileSize;
+  uint16_t track;
   char objectId[128];
+  char url[512];
 };
 
 static QueueHandle_t s_dlnaQueue = nullptr;
@@ -142,6 +148,107 @@ static void dlnaSendListing(const char* objectId, uint32_t startingIndex, bool r
   websocket.textAll(response.c_str());
 }
 
+
+static void dlnaId3Field(const uint8_t* source, size_t length, char* output, size_t outputSize) {
+  if(!output || !outputSize) return;
+  output[0] = 0;
+  while(length && (source[length - 1] == ' ' || source[length - 1] == 0)) --length;
+  size_t used = 0;
+  for(size_t i = 0; i < length && source[i]; ++i) {
+    uint8_t c = source[i];
+    if(c < 0x80) {
+      if(used + 1 >= outputSize) break;
+      output[used++] = (char)c;
+    } else {
+      if(used + 2 >= outputSize) break;
+      output[used++] = (char)(0xC0 | (c >> 6));
+      output[used++] = (char)(0x80 | (c & 0x3F));
+    }
+  }
+  output[used] = 0;
+}
+
+static void dlnaReadId3V1(const DlnaJob& job) {
+  if(!job.url[0] || job.fileSize < 256) return;
+
+  const uint32_t rangeStart = job.fileSize - 256;
+  char range[48];
+  snprintf(range, sizeof(range), "bytes=%lu-%lu",
+           (unsigned long)rangeStart, (unsigned long)(job.fileSize - 1));
+
+  WiFiClient client;
+  HTTPClient http;
+  http.setConnectTimeout(3000);
+  http.setTimeout(3000);
+  if(!http.begin(client, job.url)) return;
+  http.addHeader("Range", range);
+  const int code = http.GET();
+  if(code != 206 || http.getSize() != 256) {
+    Serial.printf("[DLNA][ID3v1] Range request failed: HTTP %d, length %d\\n", code, http.getSize());
+    http.end();
+    return;
+  }
+
+  uint8_t tail[256];
+  size_t received = 0;
+  Stream* stream = http.getStreamPtr();
+  uint32_t lastData = millis();
+  while(stream && received < sizeof(tail) &&
+        (uint32_t)(millis() - lastData) < 3000) {
+    int available = stream->available();
+    if(available > 0) {
+      size_t chunk = (size_t)available;
+      if(chunk > sizeof(tail) - received) chunk = sizeof(tail) - received;
+      size_t count = stream->readBytes((char*)tail + received, chunk);
+      if(count) {
+        received += count;
+        lastData = millis();
+      }
+    } else if(!http.connected()) {
+      break;
+    } else {
+      vTaskDelay(pdMS_TO_TICKS(1));
+    }
+  }
+  http.end();
+  if(received != sizeof(tail)) {
+    Serial.printf("[DLNA][ID3v1] Incomplete tail: %u/256 bytes\\n", (unsigned)received);
+    return;
+  }
+
+  const uint8_t* tag = tail + 128;
+  if(memcmp(tag, "TAG", 3) != 0) {
+    Serial.println("[DLNA][ID3v1] No ID3v1 tag");
+    return;
+  }
+
+  char title[61], artist[61], album[61];
+  dlnaId3Field(tag + 3, 30, title, sizeof(title));
+  dlnaId3Field(tag + 33, 30, artist, sizeof(artist));
+  dlnaId3Field(tag + 63, 30, album, sizeof(album));
+
+  char streamTitle[BUFLEN];
+  streamTitle[0] = 0;
+  if(title[0]) strlcpy(streamTitle, title, sizeof(streamTitle));
+  if(artist[0]) {
+    if(streamTitle[0]) strlcat(streamTitle, " - ", sizeof(streamTitle));
+    strlcat(streamTitle, artist, sizeof(streamTitle));
+  }
+  if(album[0]) {
+    if(streamTitle[0]) strlcat(streamTitle, ", ", sizeof(streamTitle));
+    strlcat(streamTitle, album, sizeof(streamTitle));
+  }
+  if(!streamTitle[0]) return;
+
+  // A slow Range request must not overwrite metadata after the user has
+  // already switched to another DLNA track.
+  if(config.getMode() != PM_DLNA || config.lastStation() != job.track ||
+     strcmp(config.dlnaUrl, job.url) != 0) return;
+
+  Serial.printf("[DLNA][ID3v1] %s\\n", streamTitle);
+  audio_showstreamtitle(streamTitle);
+}
+
 static void dlnaWorkerTask(void*) {
   DlnaJob job;
   for(;;) {
@@ -166,6 +273,9 @@ static void dlnaWorkerTask(void*) {
         break;
       case DLNA_JOB_FOLDER:
         dlnaSendListing(job.objectId, job.startingIndex, false);
+        break;
+      case DLNA_JOB_ID3V1:
+        dlnaReadId3V1(job);
         break;
       case DLNA_JOB_OPEN: {
         if(!dlnaStopPlayerForSelection()) {
@@ -298,6 +408,16 @@ bool dlnaWorkerOpenPlaylist(const char* objectId) {
   DlnaJob job{};
   job.type = DLNA_JOB_OPEN;
   strlcpy(job.objectId, objectId, sizeof(job.objectId));
+  return dlnaQueueJob(job);
+}
+
+bool dlnaWorkerReadId3V1(const char* url, uint32_t fileSize, uint16_t track) {
+  DlnaJob job{};
+  if(!url || !url[0] || strlen(url) >= sizeof(job.url) || fileSize < 256) return false;
+  job.type = DLNA_JOB_ID3V1;
+  job.fileSize = fileSize;
+  job.track = track;
+  strlcpy(job.url, url, sizeof(job.url));
   return dlnaQueueJob(job);
 }
 
