@@ -187,17 +187,25 @@ static void dlnaWorkerTask(void*) {
 static bool dlnaQueueJob(const DlnaJob& job) {
   if(!s_dlnaQueue) {
     s_dlnaQueue = xQueueCreate(DLNA_WORKER_QUEUE_LENGTH, sizeof(DlnaJob));
-    if(!s_dlnaQueue) return false;
+    if(!s_dlnaQueue) {
+      dlnaSendError("Cannot allocate DLNA request queue");
+      return false;
+    }
   }
   if(!s_dlnaTask) {
     if(xTaskCreate(dlnaWorkerTask, "dlna_worker", DLNA_WORKER_STACK,
                    nullptr, 1, &s_dlnaTask) != pdPASS) {
       vQueueDelete(s_dlnaQueue);
       s_dlnaQueue = nullptr;
+      dlnaSendError("Cannot create DLNA worker task");
       return false;
     }
   }
-  return xQueueSend(s_dlnaQueue, &job, 0) == pdTRUE;
+  if(xQueueSend(s_dlnaQueue, &job, 0) != pdTRUE) {
+    dlnaSendError("DLNA request queue is full");
+    return false;
+  }
+  return true;
 }
 
 bool dlnaWorkerDiscover() {
