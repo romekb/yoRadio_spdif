@@ -111,7 +111,7 @@ a{color:#e3d25f;text-decoration:none}
     const scheme=location.protocol==='https:'?'wss://':'ws://';
     ws=new WebSocket(scheme+location.host+'/ws');
     ws.onopen=function(){
-      if(typeof playerMode!=='undefined' && playerMode==='modedlna'){
+      if(typeof yoDlnaMode!=='undefined' && yoDlnaMode==='modedlna'){
         setStatus('Connected. Searching for DLNA servers...');
         send('dlnadiscover','1');
       }else{
@@ -788,7 +788,7 @@ void handleNotFound(AsyncWebServerRequest * request) {
 #if defined(USE_DLNA)
     if(config.getMode()==PM_DLNA) playerMode = "modedlna";
 #endif
-    snprintf(variablesBuffer, sizeof(variablesBuffer), "var yoVersion='%s';\nvar formAction='%s';\nvar playMode='%s';\nvar playerMode='%s';\n", YOVERSION, (network.status == CONNECTED && !config.emptyFS)?"webboard":"", (network.status == CONNECTED)?"player":"ap", playerMode);
+    snprintf(variablesBuffer, sizeof(variablesBuffer), "var yoVersion='%s';\nvar formAction='%s';\nvar playMode='%s';\nvar yoDlnaMode='%s';\n", YOVERSION, (network.status == CONNECTED && !config.emptyFS)?"webboard":"", (network.status == CONNECTED)?"player":"ap", playerMode);
     request->send(200, "text/html", variablesBuffer);
     return;
   }
