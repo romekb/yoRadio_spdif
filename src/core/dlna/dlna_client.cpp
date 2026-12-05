@@ -430,8 +430,15 @@ bool DlnaClient::browse(const String& controlUrl, const String& objectId,
     return false;
   }
 
-  String response;
-  response.reserve(contentLength > 0 ? (size_t)contentLength : 4096);
+  char* response = (char*)heap_caps_malloc(SOAP_MAX_SIZE + 1, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  if (!response) response = (char*)malloc(SOAP_MAX_SIZE + 1);
+  if (!response) {
+    http.end();
+    Serial.println("[DLNA][BROWSE] Response buffer allocation failed");
+    return false;
+  }
+
+  size_t used = 0;
   Stream* stream = http.getStreamPtr();
   uint32_t lastData = millis();
   bool tooLarge = false;
@@ -439,27 +446,39 @@ bool DlnaClient::browse(const String& controlUrl, const String& objectId,
     while (stream->available()) {
       int ch = stream->read();
       if (ch < 0) break;
-      if (response.length() >= SOAP_MAX_SIZE) { tooLarge = true; break; }
-      response += (char)ch;
+      if (used >= SOAP_MAX_SIZE) { tooLarge = true; break; }
+      response[used++] = (char)ch;
       lastData = millis();
     }
     if (tooLarge || (uint32_t)(millis() - lastData) > 8000) break;
     if (!stream->available()) delay(1);
   }
   http.end();
-  if (tooLarge || !response.length()) return false;
-  if (contentLength >= 0 && response.length() != (size_t)contentLength) {
-    Serial.println("[DLNA][BROWSE] Incomplete SOAP response");
+  response[used] = 0;
+  if (tooLarge || !used || (contentLength >= 0 && used != (size_t)contentLength)) {
+    if (contentLength >= 0 && used != (size_t)contentLength)
+      Serial.println("[DLNA][BROWSE] Incomplete SOAP response");
+    free(response);
     return false;
   }
 
-  String nr = extractTag(response, "NumberReturned");
-  String total = extractTag(response, "TotalMatches");
-  page->numberReturned = nr.toInt();
-  page->totalMatches = total.toInt();
+  const char* nrStart = strstr(response, "<NumberReturned>");
+  const char* totalStart = strstr(response, "<TotalMatches>");
+  if (nrStart) page->numberReturned = strtoul(nrStart + 16, nullptr, 10);
+  if (totalStart) page->totalMatches = strtoul(totalStart + 14, nullptr, 10);
 
-  String didl = extractTag(response, "Result");
-  if (!didl.length()) return page->numberReturned == 0;
+  const char* resultStart = strstr(response, "<Result>");
+  const char* resultEnd = resultStart ? strstr(resultStart + 8, "</Result>") : nullptr;
+  if (!resultStart || !resultEnd || resultEnd < resultStart + 8) {
+    free(response);
+    return page->numberReturned == 0;
+  }
+
+  String didl;
+  size_t didlLength = (size_t)(resultEnd - (resultStart + 8));
+  didl.reserve(didlLength + 1);
+  didl.concat(resultStart + 8, didlLength);
+  free(response);
   dlnaDecodeEntities(didl);
 
   int pos = 0;
