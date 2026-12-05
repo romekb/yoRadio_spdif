@@ -114,6 +114,12 @@ void audio_eof_mp3(const char *info){  //end of file
 }
 
 void audio_eof_stream(const char *info){
+#if defined(USE_DLNA)
+  if(config.getMode()==PM_DLNA){
+    player.next();
+    return;
+  }
+#endif
   player.sendCommand({PR_STOP, 0});
   if(!player.resumeAfterUrl) return;
   if (config.getMode()==PM_WEB){
