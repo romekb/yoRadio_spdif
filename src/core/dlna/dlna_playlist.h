@@ -3,6 +3,18 @@
 
 #ifdef USE_DLNA
 
+// Persistent playback state (stored in ESP32 NVS, independent of EEPROM config).
+struct DlnaResumeState {
+  char serverUsn[128];
+  char serverLocation[192];
+  char playlistObjectId[128];
+  uint16_t lastTrack;
+};
+void dlnaLoadResumeState(DlnaResumeState& state);
+void dlnaSaveResumeServer(const DlnaServer& server);
+void dlnaSaveResumePlaylist(const char* objectId, uint16_t track);
+void dlnaSaveResumeTrack(uint16_t track);
+
 // Discovery and selection
 uint8_t dlnaDiscoverServers(uint32_t timeoutMs = 3000);
 uint8_t dlnaServerCount();
