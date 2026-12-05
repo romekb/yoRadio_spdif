@@ -117,7 +117,7 @@ void Config::init() {
   if(emptyFS) BOOTLOG("SPIFFS is empty!");
   ssidsCount = 0;
   #ifdef USE_SD
-  _SDplaylistFS = getMode()==PM_SDCARD?&sdman:(true?&SPIFFS:_SDplaylistFS);
+  _SDplaylistFS = getMode()==PM_SDCARD?static_cast<FS*>(&sdman):static_cast<FS*>(&SPIFFS);
   #else
   _SDplaylistFS = &SPIFFS;
   #endif
@@ -231,7 +231,7 @@ void Config::changeMode(int newmode){
     recorderWait();
     recorderReset();
   }
-  _SDplaylistFS = getMode()==PM_SDCARD?&sdman:&SPIFFS;
+  _SDplaylistFS = getMode()==PM_SDCARD?static_cast<FS*>(&sdman):static_cast<FS*>(&SPIFFS);
 
   if(getMode()==PM_SDCARD){
     display.putRequest(NEWMODE, SDCHANGE);
