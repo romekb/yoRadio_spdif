@@ -57,7 +57,7 @@ static void dlnaSendError(const char* message) {
   response = "{\"dlna_event\":\"error\",\"message\":";
   dlnaAppendJsonString(response, message);
   response += "}";
-  websocket.textAll(response);
+  websocket.textAll(response.c_str());
 }
 
 static void dlnaSendServers() {
@@ -80,7 +80,7 @@ static void dlnaSendServers() {
     response += "}";
   }
   response += "]}";
-  websocket.textAll(response);
+  websocket.textAll(response.c_str());
 }
 
 static bool dlnaStopPlayerForSelection() {
@@ -134,7 +134,7 @@ static void dlnaSendListing(const char* objectId, uint32_t startingIndex, bool r
   }
   response += "]}";
   dlnaFreeBrowsePage(page);
-  websocket.textAll(response);
+  websocket.textAll(response.c_str());
 }
 
 static void dlnaWorkerTask(void*) {
@@ -174,7 +174,7 @@ static void dlnaWorkerTask(void*) {
         String response = "{\"dlna_event\":\"playlist\",\"tracks\":";
         response += String(trackCount);
         response += "}";
-        websocket.textAll(response);
+        websocket.textAll(response.c_str());
         player.sendCommand({PR_PLAY, 1});
         break;
       }
