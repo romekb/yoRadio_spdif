@@ -87,7 +87,7 @@ function onMessage(event) {
       // Top-left button: playlist in WEB/SD, DLNA media icon in DLNA.
       if(modedlna) showById(['dlnaplsvg'],['plsvg','sdsvg']);
       else if(modesd) showById(['plsvg'],['dlnaplsvg','sdsvg']);
-      else showById(['sdsvg','bitinfo'],['dlnaplsvg','plsvg','dlnasvg','globesvg','snuffle']);
+      else showById(['plsvg','bitinfo'],['dlnaplsvg','sdsvg','dlnasvg','globesvg','snuffle']);
       showById(['volslider'],['sdslider']);
       getId('toggleplaylist').classList.remove('active');
       getId('toggleplaylist').dataset.command = modedlna ? 'dlna' : 'toggle';
