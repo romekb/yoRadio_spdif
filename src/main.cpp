@@ -103,7 +103,7 @@ void setup() {
   display.putRequest(DSP_START);
   while(!display.ready()) delay(10);
 #if defined(USE_DLNA)
-  if(config.getMode()==PM_DLNA) dlnaWorkerRestore();
+  if(config.getMode()==PM_DLNA && config.store.smartstart == 1) dlnaWorkerRestore();
 #endif
   #if USE_OTA
     setupOTA();
