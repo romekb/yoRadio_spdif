@@ -84,10 +84,10 @@ function onMessage(event) {
       getId('dlnasvg').classList.toggle('hidden', !modesd);
       getId('globesvg').classList.toggle('hidden', !modedlna);
 
-      // Keep the playlist button icons unchanged for each player mode.
-      if(modedlna) showById([],['plsvg','sdsvg','bitinfo','snuffle']);
-      else if(modesd) showById(['plsvg'],['sdsvg','bitinfo','snuffle']);
-      else showById(['sdsvg','bitinfo'],['plsvg','snuffle']);
+      // Preserve the original playlist-button icon handling.
+      if(modedlna) showById(['globesvg'],['dlnasvg','plsvg','sdsvg']);
+      else if(modesd) showById(['plsvg'],['globesvg','sdsvg']);
+      else showById(['sdsvg','bitinfo'],['plsvg','dlnasvg','globesvg','snuffle']);
       showById(['volslider'],['sdslider']);
       getId('toggleplaylist').classList.remove('active');
       getId('toggleplaylist').dataset.command = modedlna ? 'dlna' : 'toggle';
