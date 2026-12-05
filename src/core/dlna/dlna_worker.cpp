@@ -151,18 +151,43 @@ static void dlnaSendListing(const char* objectId, uint32_t startingIndex, bool r
 
 static void dlnaId3Field(const uint8_t* source, size_t length, char* output, size_t outputSize) {
   if(!output || !outputSize) return;
-  output[0] = 0;
   while(length && (source[length - 1] == ' ' || source[length - 1] == 0)) --length;
+
+  char raw[61];
+  if(length > sizeof(raw) - 1) length = sizeof(raw) - 1;
+  memcpy(raw, source, length);
+  raw[length] = 0;
+
   size_t used = 0;
-  for(size_t i = 0; i < length && source[i]; ++i) {
-    uint8_t c = source[i];
+  for(size_t i = 0; i < length;) {
+    uint8_t c = (uint8_t)raw[i];
     if(c < 0x80) {
       if(used + 1 >= outputSize) break;
       output[used++] = (char)c;
+      ++i;
+      continue;
+    }
+
+    size_t utf8Length = c >= 0xF0 && c <= 0xF4 ? 4 :
+                        c >= 0xE0 && c <= 0xEF ? 3 :
+                        c >= 0xC2 && c <= 0xDF ? 2 : 0;
+    bool validUtf8 = utf8Length && i + utf8Length <= length;
+    for(size_t j = 1; validUtf8 && j < utf8Length; ++j) {
+      uint8_t next = (uint8_t)raw[i + j];
+      if(next < 0x80 || next > 0xBF) validUtf8 = false;
+    }
+    if(validUtf8) {
+      if(used + utf8Length >= outputSize) break;
+      memcpy(output + used, raw + i, utf8Length);
+      used += utf8Length;
+      i += utf8Length;
     } else {
+      // Match Audio::latinToUTF8(), including its Polish 0xF1 correction.
+      if(c == 0xF1) c = 0xC1;
       if(used + 2 >= outputSize) break;
       output[used++] = (char)(0xC0 | (c >> 6));
       output[used++] = (char)(0x80 | (c & 0x3F));
+      ++i;
     }
   }
   output[used] = 0;
