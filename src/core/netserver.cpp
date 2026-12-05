@@ -468,11 +468,10 @@ void NetServer::processQueue(){
       case BALANCE:       sprintf (wsBuf, "{\"payload\":[{\"id\": \"balance\", \"value\": %d}]}", config.store.balance); break;
       case SDINIT:        sprintf (wsBuf, "{\"sdinit\": %d}", SDC_CS!=255); break;
       case GETPLAYERMODE: sprintf (wsBuf, "{\"playermode\": \"%s\"}",
-                                  config.getMode()==PM_SDCARD?"modesd":
 #if defined(USE_DLNA)
-                                  config.getMode()==PM_DLNA?"modesd":
+                                  config.getMode()==PM_DLNA?"modedlna":
 #endif
-                                  "modeweb"); break;
+                                  config.getMode()==PM_SDCARD?"modesd":"modeweb"); break;
       case RECSTATUS:     sprintf (wsBuf, "{\"recstatus\": %d}", recorderIsRecording() ? 1 : 0); break;
       #ifdef USE_SD
         case CHANGEMODE:
