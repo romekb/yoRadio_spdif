@@ -216,16 +216,22 @@ static void dlnaReadId3V1(const DlnaJob& job) {
     return;
   }
 
+  char title[121], artist[121], album[121];
+  const uint8_t* tagPlus = tail + 29;
   const uint8_t* tag = tail + 128;
-  if(memcmp(tag, "TAG", 3) != 0) {
+  if(memcmp(tagPlus, "TAG+", 4) == 0) {
+    dlnaId3Field(tagPlus + 4, 60, title, sizeof(title));
+    dlnaId3Field(tagPlus + 64, 60, artist, sizeof(artist));
+    dlnaId3Field(tagPlus + 124, 60, album, sizeof(album));
+    Serial.println("[DLNA][ID3v1] Enhanced TAG+");
+  } else if(memcmp(tag, "TAG", 3) == 0) {
+    dlnaId3Field(tag + 3, 30, title, sizeof(title));
+    dlnaId3Field(tag + 33, 30, artist, sizeof(artist));
+    dlnaId3Field(tag + 63, 30, album, sizeof(album));
+  } else {
     Serial.println("[DLNA][ID3v1] No ID3v1 tag");
     return;
   }
-
-  char title[61], artist[61], album[61];
-  dlnaId3Field(tag + 3, 30, title, sizeof(title));
-  dlnaId3Field(tag + 33, 30, artist, sizeof(artist));
-  dlnaId3Field(tag + 63, 30, album, sizeof(album));
 
   char streamTitle[BUFLEN];
   streamTitle[0] = 0;
