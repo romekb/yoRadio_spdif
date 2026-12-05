@@ -4,6 +4,8 @@
 #include "dlna_playlist.h"
 #include <string.h>
 #include <Preferences.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
 
 static DlnaClient s_client;
 static DlnaServer s_servers[DLNA_MAX_SERVERS];
@@ -14,6 +16,7 @@ static String s_playlistObjectId;
 static uint32_t s_playlistTrackCount = 0;
 static DlnaBrowsePage* s_page = nullptr;
 static uint32_t s_pageStart = UINT32_MAX;
+static SemaphoreHandle_t s_pageMutex = nullptr;
 
 static const char* DLNA_PREF_NAMESPACE = "yoradio_dlna";
 
@@ -134,18 +137,21 @@ bool dlnaBrowseFolder(const char* objectId, DlnaBrowsePage* page, uint32_t start
 
 bool dlnaOpenPlaylist(const char* objectId, uint32_t& trackCount) {
   trackCount = 0;
-  if (!s_serverSelected || !objectId || !objectId[0]) return false;
+  if (!s_pageMutex) s_pageMutex = xSemaphoreCreateMutex();
+  if (!s_pageMutex || xSemaphoreTake(s_pageMutex, portMAX_DELAY) != pdTRUE) return false;
+  if (!s_serverSelected || !objectId || !objectId[0]) { xSemaphoreGive(s_pageMutex); return false; }
   if (!s_page) s_page = s_client.createBrowsePage();
-  if (!s_page) return false;
+  if (!s_page) { xSemaphoreGive(s_pageMutex); return false; }
 
-  if (!s_client.browse(s_controlUrl, objectId, 0, s_page)) return false;
-  if (!s_page->numberReturned || !s_page->count) return false;
+  if (!s_client.browse(s_controlUrl, objectId, 0, s_page)) { xSemaphoreGive(s_pageMutex); return false; }
+  if (!s_page->numberReturned || !s_page->count) { xSemaphoreGive(s_pageMutex); return false; }
 
   // A folder-as-playlist has a direct sequence of tracks. Nested containers
   // are intentionally not flattened into a recursive NAS-wide index.
   for (uint8_t i = 0; i < s_page->count; ++i) {
     if (s_page->entries[i].isContainer) {
       Serial.println("[DLNA] Selected folder contains subfolders; choose a folder containing tracks");
+      xSemaphoreGive(s_pageMutex);
       return false;
     }
   }
@@ -156,22 +162,59 @@ bool dlnaOpenPlaylist(const char* objectId, uint32_t& trackCount) {
   trackCount = s_playlistTrackCount;
   Serial.printf("[DLNA] Virtual playlist opened: %lu tracks, objectId=%s\n",
                 (unsigned long)s_playlistTrackCount, objectId);
-  return s_playlistTrackCount > 0;
+  const bool opened = s_playlistTrackCount > 0;
+  xSemaphoreGive(s_pageMutex);
+  return opened;
 }
 
 bool dlnaGetPlaylistTrack(uint32_t index, DlnaEntry& entry) {
+  if (!s_pageMutex || xSemaphoreTake(s_pageMutex, portMAX_DELAY) != pdTRUE) return false;
   if (!s_serverSelected || !s_playlistObjectId.length() || !s_page ||
-      index >= s_playlistTrackCount) return false;
+      index >= s_playlistTrackCount) {
+    xSemaphoreGive(s_pageMutex);
+    return false;
+  }
 
   uint32_t pageStart = (index / DLNA_PAGE_SIZE) * DLNA_PAGE_SIZE;
   if (s_pageStart != pageStart) {
-    if (!s_client.browse(s_controlUrl, s_playlistObjectId, pageStart, s_page)) return false;
+    if (!s_client.browse(s_controlUrl, s_playlistObjectId, pageStart, s_page)) {
+      xSemaphoreGive(s_pageMutex);
+      return false;
+    }
     s_pageStart = pageStart;
   }
 
   uint32_t offset = index - s_pageStart;
-  if (offset >= s_page->count || s_page->entries[offset].isContainer || !s_page->entries[offset].url[0]) return false;
+  if (offset >= s_page->count || s_page->entries[offset].isContainer || !s_page->entries[offset].url[0]) {
+    xSemaphoreGive(s_pageMutex);
+    return false;
+  }
   entry = s_page->entries[offset];
+  xSemaphoreGive(s_pageMutex);
+  return true;
+}
+
+bool dlnaGetCachedPlaylistTrack(uint32_t index, DlnaEntry& entry) {
+  if (!s_pageMutex || xSemaphoreTake(s_pageMutex, 0) != pdTRUE) return false;
+  if (!s_serverSelected || !s_playlistObjectId.length() || !s_page ||
+      index >= s_playlistTrackCount) {
+    xSemaphoreGive(s_pageMutex);
+    return false;
+  }
+
+  const uint32_t pageStart = (index / DLNA_PAGE_SIZE) * DLNA_PAGE_SIZE;
+  if (s_pageStart != pageStart) {
+    xSemaphoreGive(s_pageMutex);
+    return false;
+  }
+
+  const uint32_t offset = index - s_pageStart;
+  if (offset >= s_page->count || s_page->entries[offset].isContainer || !s_page->entries[offset].url[0]) {
+    xSemaphoreGive(s_pageMutex);
+    return false;
+  }
+  entry = s_page->entries[offset];
+  xSemaphoreGive(s_pageMutex);
   return true;
 }
 
