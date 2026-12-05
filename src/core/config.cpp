@@ -6,6 +6,9 @@
 #include "network.h"
 #include "netserver.h"
 #include "recorder.h"
+#if defined(USE_DLNA)
+#include "dlna/dlna_playlist.h"
+#endif
 #include "controls.h"
 #include "timekeeper.h"
 #include "telnet.h"
@@ -54,6 +57,9 @@ bool Config::_isFSempty() {
 void Config::init() {
   EEPROM.begin(EEPROM_SIZE);
   sdResumePos = 0;
+#if defined(USE_DLNA)
+  lastDlnaStation = 1;
+#endif
   screensaverTicks = 0;
   screensaverPlayingTicks = 0;
   newConfigMode = 0;
@@ -91,7 +97,15 @@ void Config::init() {
   while(store.version!=CONFIG_VERSION) _setupVersion();
   BOOTLOG("CONFIG_VERSION\t%d", store.version);
   store.play_mode = store.play_mode & 0b11;
-  if(store.play_mode>1) store.play_mode=PM_WEB;
+  if(store.play_mode>MAX_PLAY_MODE) store.play_mode=PM_WEB;
+#if defined(USE_DLNA)
+  // DLNA server/folder selection is runtime-only; do not restore an empty
+  // DLNA session after reboot.
+  if(store.play_mode==PM_DLNA) {
+    store.play_mode=PM_WEB;
+    saveValue(&store.play_mode, store.play_mode, true, true);
+  }
+#endif
   _initHW();
   if (!SPIFFS.begin(true)) {
     Serial.println("##[ERROR]#\tSPIFFS Mount Failed");
@@ -145,33 +159,42 @@ void Config::_setupVersion(){
 
 void Config::changeMode(int newmode){
 #ifdef USE_SD
-  bool pir = player.isRunning();
   if(SDC_CS==255) return;
-  if(getMode()==PM_SDCARD) {
+
+  const uint8_t currentMode = getMode();
+  const bool pir = player.isRunning();
+  if(currentMode==PM_SDCARD) {
     sdResumePos = player.getFilePos();
   }
-  // Resolve the target mode before touching the SD card. FTP may have
-  // mounted it while WEB playback is active, so sdman.ready alone does not
-  // mean it is safe to switch the player to SD mode.
-  const bool targetSD = (newmode < 0 || newmode > MAX_PLAY_MODE)
-                          ? (getMode() != PM_SDCARD)
-                          : (newmode == PM_SDCARD);
-  // Stop REC completely before stopping playback or rebuilding the SD index.
-  if(targetSD) {
+
+  int targetMode = newmode;
+  if(targetMode<0 || targetMode>MAX_PLAY_MODE) {
+    targetMode = (currentMode + 1) % (MAX_PLAY_MODE + 1);
+  }
+  const bool targetSD = targetMode==PM_SDCARD;
+#if defined(USE_DLNA)
+  const bool targetDLNA = targetMode==PM_DLNA;
+#else
+  const bool targetDLNA = false;
+#endif
+
+  if(targetMode!=PM_WEB) {
     recorderStop();
     recorderWait();
   }
+
   if(network.status==SOFT_AP || display.mode()==LOST){
     saveValue(&store.play_mode, static_cast<uint8_t>(PM_SDCARD));
     delay(50);
     ESP.restart();
   }
-  bool playerStoppedForSD = false;
-  if(targetSD && pir && (!sdman.ready || getMode() != PM_SDCARD)) {
+
+  if(pir && (targetSD || targetDLNA) &&
+     (targetDLNA || !sdman.ready || currentMode != PM_SDCARD)) {
     player.sendCommand({PR_STOP, 0});
     while(player.isRunning()) player.loop();
-    playerStoppedForSD = true;
   }
+
   if(targetSD && !sdman.ready) {
     if(!sdman.start()){
       Serial.println("##[ERROR]#\tSD Not Found");
@@ -180,7 +203,7 @@ void Config::changeMode(int newmode){
       return;
     }
   }
-  // Show the SD change screen before rebuilding so the indexer can update its file counter.
+
   if(targetSD && (config.store._reserved & SD_PLAYLIST_DIRTY_FLAG)) {
     display.putRequest(NEWMODE, SDCHANGE);
     #ifdef NETSERVER_LOOP1
@@ -199,16 +222,12 @@ void Config::changeMode(int newmode){
       Serial.println("##[ERROR]# SD playlist index rebuild failed");
     }
   }
-  if(newmode<0||newmode>MAX_PLAY_MODE){
-    store.play_mode++;
-    if(getMode() > MAX_PLAY_MODE) store.play_mode=0;
-  }else{
-    store.play_mode=(playMode_e)newmode;
-  }
+
+  store.play_mode = static_cast<uint8_t>(targetMode);
   saveValue(&store.play_mode, store.play_mode, true, true);
-  _SDplaylistFS = getMode()==PM_SDCARD?&sdman:(true?&SPIFFS:_SDplaylistFS);
+  _SDplaylistFS = getMode()==PM_SDCARD?&sdman:&SPIFFS;
+
   if(getMode()==PM_SDCARD){
-    if(pir && !playerStoppedForSD) player.sendCommand({PR_STOP, 0});
     display.putRequest(NEWMODE, SDCHANGE);
     #ifdef NETSERVER_LOOP1
     while(display.mode()!=SDCHANGE)
@@ -220,14 +239,16 @@ void Config::changeMode(int newmode){
     if(network.status==SDREADY) ESP.restart();
     sdman.stop();
   }
+
   if(!_bootDone) return;
   initPlaylistMode();
-  if (pir) player.sendCommand({PR_PLAY, getMode()==PM_WEB?store.lastStation:store.lastSdStation});
+
+  if(pir && (getMode()!=PM_DLNA || playlistLength()>0)) {
+    player.sendCommand({PR_PLAY, lastStation()});
+  }
+
   netserver.resetQueue();
-  //netserver.requestOnChange(GETPLAYERMODE, 0);
   netserver.requestOnChange(GETINDEX, 0);
-  //netserver.requestOnChange(GETMODE, 0);
- // netserver.requestOnChange(CHANGEMODE, 0);
   display.resetQueue();
   display.putRequest(NEWMODE, PLAYER);
   display.putRequest(NEWSTATION);
@@ -309,6 +330,24 @@ void Config::configPostPlaying(uint16_t stationId){
 void Config::initPlaylistMode(){
   uint16_t _lastStation = 0;
   uint16_t cs = playlistLength();
+#if defined(USE_DLNA)
+  if(getMode()==PM_DLNA) {
+    _lastStation = lastDlnaStation;
+    if(cs==0) _lastStation=0;
+    else if(_lastStation==0 || _lastStation>cs) _lastStation=1;
+    lastStation(_lastStation);
+    saveValue(&store.play_mode, store.play_mode, true, true);
+    _bootDone = true;
+    if(_lastStation) loadStation(_lastStation);
+    else {
+      memset(station.url, 0, sizeof(station.url));
+      memset(station.name, 0, sizeof(station.name));
+      strlcpy(station.name, "DLNA", sizeof(station.name));
+      station.ovol = 0;
+    }
+    return;
+  }
+#endif
   #ifdef USE_SD
     if(getMode()==PM_SDCARD){
       if(!sdman.ready && !sdman.start()){
@@ -779,6 +818,12 @@ void Config::initPlaylist() {
   }*/
 }
 uint16_t Config::playlistLength(){
+#if defined(USE_DLNA)
+  if(getMode()==PM_DLNA) {
+    uint32_t count = dlnaPlaylistTrackCount();
+    return count > UINT16_MAX ? UINT16_MAX : (uint16_t)count;
+  }
+#endif
   uint16_t out = 0;
   if (SDPLFS()->exists(REAL_INDEX)) {
     File index = SDPLFS()->open(REAL_INDEX, "r");
@@ -788,6 +833,20 @@ uint16_t Config::playlistLength(){
   return out;
 }
 bool Config::loadStation(uint16_t ls) {
+#if defined(USE_DLNA)
+  if(getMode()==PM_DLNA) {
+    DlnaEntry entry{};
+    uint16_t count = playlistLength();
+    if(!count || !ls || ls>count || !dlnaGetPlaylistTrack((uint32_t)ls-1, entry) ||
+       strlen(entry.url)>=sizeof(station.url)) return false;
+    strlcpy(station.url, entry.url, sizeof(station.url));
+    strlcpy(station.name, entry.title, sizeof(station.name));
+    station.ovol = 0;
+    station.bitrate = 0;
+    lastStation(ls);
+    return true;
+  }
+#endif
   int sOvol;
   uint16_t cs = playlistLength();
   if (cs == 0) {
@@ -821,6 +880,18 @@ bool Config::loadStation(uint16_t ls) {
 }
 
 char * Config::stationByNum(uint16_t num){
+#if defined(USE_DLNA)
+  if(getMode()==PM_DLNA) {
+    DlnaEntry entry{};
+    memset(_stationBuf, 0, sizeof(_stationBuf));
+    if(num && dlnaGetPlaylistTrack((uint32_t)num-1, entry)) {
+      if(store.numplaylist && display.mode()==PLAYER)
+        snprintf(_stationBuf, sizeof(_stationBuf), "%u:", (unsigned)num);
+      strlcat(_stationBuf, entry.title, sizeof(_stationBuf));
+    }
+    return _stationBuf;
+  }
+#endif
   File playlist = SDPLFS()->open(REAL_PLAYL, "r");
   File index = SDPLFS()->open(REAL_INDEX, "r");
   index.seek((num - 1) * 4, SeekSet);

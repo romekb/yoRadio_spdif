@@ -156,6 +156,9 @@ The connection tables are located here https://github.com/e2002/yoradio#connecti
 #endif
 #if SDC_CS!=255
   #define USE_SD
+  #ifndef USE_DLNA
+    #define USE_DLNA
+  #endif
 #endif
 /*        ENCODER                 */
 #ifndef ENC_BTNL

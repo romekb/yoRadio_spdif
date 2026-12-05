@@ -23,7 +23,11 @@
 #define REAL_PLAYL   config.getMode()==PM_WEB?PLAYLIST_PATH:PLAYLIST_SD_PATH
 #define REAL_INDEX   config.getMode()==PM_WEB?INDEX_PATH:INDEX_SD_PATH
 
-#define MAX_PLAY_MODE   1
+#if defined(USE_DLNA)
+  #define MAX_PLAY_MODE   2
+#else
+  #define MAX_PLAY_MODE   1
+#endif
 #define WEATHERKEY_LENGTH 58
 #define MDNS_LENGTH 24
 
@@ -33,7 +37,11 @@
 
 #define CONFIG_VERSION  5
 
-enum playMode_e      : uint8_t  { PM_WEB=0, PM_SDCARD=1 };
+enum playMode_e      : uint8_t  { PM_WEB=0, PM_SDCARD=1
+#if defined(USE_DLNA)
+  , PM_DLNA=2
+#endif
+};
 
 void u8fix(char *src);
 
@@ -180,6 +188,9 @@ class Config {
     uint8_t ssidsCount;
     uint16_t sleepfor;
     uint32_t sdResumePos;
+#if defined(USE_DLNA)
+    uint16_t lastDlnaStation;
+#endif
     bool     emptyFS;
     uint16_t vuThreshold;
     uint16_t screensaverTicks;
@@ -227,9 +238,15 @@ class Config {
     uint16_t color565(uint8_t r, uint8_t g, uint8_t b);
     uint16_t playlistLength();
     uint16_t lastStation(){
+#if defined(USE_DLNA)
+      if(getMode()==PM_DLNA) return lastDlnaStation;
+#endif
       return getMode()==PM_WEB?store.lastStation:store.lastSdStation;
     }
     void lastStation(uint16_t newstation){
+#if defined(USE_DLNA)
+      if(getMode()==PM_DLNA) { lastDlnaStation = newstation; return; }
+#endif
       if(getMode()==PM_WEB) saveValue(&store.lastStation, newstation);
       else saveValue(&store.lastSdStation, newstation);
     }

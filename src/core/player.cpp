@@ -235,11 +235,13 @@ void Player::_play(uint16_t stationId) {
   bool isConnected = false;
   if(config.getMode()==PM_SDCARD && SDC_CS!=255){
     isConnected=connecttoFS(sdman,config.station.url,config.sdResumePos==0?_resumeFilePos:config.sdResumePos-player.sd_min);
-  }else {
-    config.saveValue(&config.store.play_mode, static_cast<uint8_t>(PM_WEB));
   }
   connproc = false;
-  if(config.getMode()==PM_WEB) {
+  if(config.getMode()==PM_WEB
+#if defined(USE_DLNA)
+     || config.getMode()==PM_DLNA
+#endif
+  ) {
     isConnected=connecttohost(config.station.url);
     if(!isConnected) {Serial.println("##Retry connection..."); isConnected=connecttohost(config.station.url);}
   }
@@ -291,7 +293,11 @@ void Player::browseUrl(){
 
 void Player::prev(bool startPlay) {
   uint16_t lastStation = config.lastStation();
-  if(config.getMode()==PM_WEB || !config.store.sdsnuffle){
+  if(config.getMode()==PM_WEB
+#if defined(USE_DLNA)
+     || config.getMode()==PM_DLNA
+#endif
+     || !config.store.sdsnuffle){
     if(config.getMode()==PM_WEB) config.saveValue(&config.store.recallStation, lastStation);
     if (lastStation == 1) config.lastStation(config.playlistLength()); else config.lastStation(lastStation-1);
   }
@@ -304,7 +310,11 @@ void Player::prev(bool startPlay) {
 
 void Player::next(bool startPlay) {
   uint16_t lastStation = config.lastStation();
-  if(config.getMode()==PM_WEB || !config.store.sdsnuffle){
+  if(config.getMode()==PM_WEB
+#if defined(USE_DLNA)
+     || config.getMode()==PM_DLNA
+#endif
+     || !config.store.sdsnuffle){
     if(config.getMode()==PM_WEB) config.saveValue(&config.store.recallStation, lastStation);
     if (lastStation == config.playlistLength()) config.lastStation(1); else config.lastStation(lastStation+1);
   }else{
