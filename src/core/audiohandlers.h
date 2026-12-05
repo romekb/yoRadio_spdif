@@ -2,6 +2,10 @@
 #ifndef AUDIOHANDLERS_H
 #define AUDIOHANDLERS_H
 
+#if defined(USE_DLNA)
+#include "dlna/dlna_worker.h"
+#endif
+
 //=============================================//
 //              Audio handlers                 //
 //=============================================//
@@ -96,6 +100,9 @@ void audio_id3album(const char *info){
 }
 
 void audio_id3title(const char *info){
+#if defined(USE_DLNA)
+  if(config.getMode()==PM_DLNA) dlnaWorkerMarkId3V2Title();
+#endif
   audio_id3album(info);
 }
 
