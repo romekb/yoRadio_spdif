@@ -3,6 +3,7 @@
 
 #include "dlna_playlist.h"
 #include <string.h>
+#include <Preferences.h>
 
 static DlnaClient s_client;
 static DlnaServer s_servers[DLNA_MAX_SERVERS];
@@ -13,6 +14,47 @@ static String s_playlistObjectId;
 static uint32_t s_playlistTrackCount = 0;
 static DlnaBrowsePage* s_page = nullptr;
 static uint32_t s_pageStart = UINT32_MAX;
+
+static const char* DLNA_PREF_NAMESPACE = "yoradio_dlna";
+
+void dlnaLoadResumeState(DlnaResumeState& state) {
+  memset(&state, 0, sizeof(state));
+  state.lastTrack = 1;
+  Preferences prefs;
+  if (!prefs.begin(DLNA_PREF_NAMESPACE, true)) return;
+  prefs.getString("server_usn", state.serverUsn, sizeof(state.serverUsn));
+  prefs.getString("server_loc", state.serverLocation, sizeof(state.serverLocation));
+  prefs.getString("playlist_id", state.playlistObjectId, sizeof(state.playlistObjectId));
+  state.lastTrack = prefs.getUShort("last_track", 1);
+  prefs.end();
+}
+
+void dlnaSaveResumeServer(const DlnaServer& server) {
+  Preferences prefs;
+  if (!prefs.begin(DLNA_PREF_NAMESPACE, false)) return;
+  prefs.putString("server_usn", server.usn);
+  prefs.putString("server_loc", server.location);
+  // A playlist object ID is scoped to its server; invalidate the old one.
+  prefs.remove("playlist_id");
+  prefs.putUShort("last_track", 1);
+  prefs.end();
+}
+
+void dlnaSaveResumePlaylist(const char* objectId, uint16_t track) {
+  Preferences prefs;
+  if (!prefs.begin(DLNA_PREF_NAMESPACE, false)) return;
+  if (objectId && objectId[0]) prefs.putString("playlist_id", objectId);
+  else prefs.remove("playlist_id");
+  prefs.putUShort("last_track", track ? track : 1);
+  prefs.end();
+}
+
+void dlnaSaveResumeTrack(uint16_t track) {
+  Preferences prefs;
+  if (!prefs.begin(DLNA_PREF_NAMESPACE, false)) return;
+  if (prefs.isKey("playlist_id")) prefs.putUShort("last_track", track ? track : 1);
+  prefs.end();
+}
 
 uint8_t dlnaDiscoverServers(uint32_t timeoutMs) {
   // Refresh the server list without invalidating an active server/folder
