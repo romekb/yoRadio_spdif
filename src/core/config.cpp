@@ -8,6 +8,7 @@
 #include "recorder.h"
 #if defined(USE_DLNA)
 #include "dlna/dlna_playlist.h"
+#include "dlna/dlna_worker.h"
 #endif
 #include "controls.h"
 #include "timekeeper.h"
@@ -892,10 +893,14 @@ char * Config::stationByNum(uint16_t num){
   if(getMode()==PM_DLNA) {
     DlnaEntry entry{};
     memset(_stationBuf, 0, sizeof(_stationBuf));
-    if(num && dlnaGetPlaylistTrack((uint32_t)num-1, entry)) {
+    if(num && dlnaGetCachedPlaylistTrack((uint32_t)num-1, entry)) {
       if(store.numplaylist && display.mode()==PLAYER)
         snprintf(_stationBuf, sizeof(_stationBuf), "%u:", (unsigned)num);
       strlcat(_stationBuf, entry.title, sizeof(_stationBuf));
+    } else if(num) {
+      // Never perform SOAP/HTTP from the display task. Ask the DLNA worker
+      // to populate the missing 50-track cache page asynchronously.
+      dlnaWorkerRequestPlaylistPage((uint32_t)num-1);
     }
     return _stationBuf;
   }
