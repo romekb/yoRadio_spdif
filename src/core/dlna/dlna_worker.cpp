@@ -22,6 +22,7 @@ enum DlnaJobType : uint8_t {
   DLNA_JOB_ROOT,
   DLNA_JOB_FOLDER,
   DLNA_JOB_OPEN,
+  DLNA_JOB_TRACK_PAGE,
   DLNA_JOB_RESTORE
 };
 
@@ -34,6 +35,7 @@ struct DlnaJob {
 
 static QueueHandle_t s_dlnaQueue = nullptr;
 static TaskHandle_t s_dlnaTask = nullptr;
+static volatile uint32_t s_pendingPlaylistPage = UINT32_MAX;
 
 static void dlnaAppendJsonString(String& output, const char* value) {
   if(!value) value = "";
@@ -186,6 +188,13 @@ static void dlnaWorkerTask(void*) {
         player.sendCommand({PR_PLAY, 1});
         break;
       }
+      case DLNA_JOB_TRACK_PAGE: {
+        DlnaEntry entry{};
+        const bool loaded = dlnaGetPlaylistTrack(job.startingIndex, entry);
+        s_pendingPlaylistPage = UINT32_MAX;
+        if(loaded) display.putRequest(NEXTSTATION, config.lastStation());
+        break;
+      }
       case DLNA_JOB_RESTORE: {
         DlnaResumeState state{};
         dlnaLoadResumeState(state);
@@ -299,6 +308,20 @@ bool dlnaWorkerOpenPlaylist(const char* objectId) {
   job.type = DLNA_JOB_OPEN;
   strlcpy(job.objectId, objectId, sizeof(job.objectId));
   return dlnaQueueJob(job);
+}
+
+bool dlnaWorkerRequestPlaylistPage(uint32_t index) {
+  const uint32_t pageStart = (index / DLNA_PAGE_SIZE) * DLNA_PAGE_SIZE;
+  if(s_pendingPlaylistPage != UINT32_MAX) return s_pendingPlaylistPage == pageStart;
+  s_pendingPlaylistPage = pageStart;
+  DlnaJob job{};
+  job.type = DLNA_JOB_TRACK_PAGE;
+  job.startingIndex = pageStart;
+  if(!dlnaQueueJob(job)) {
+    s_pendingPlaylistPage = UINT32_MAX;
+    return false;
+  }
+  return true;
 }
 
 bool dlnaWorkerRestore() {
