@@ -230,7 +230,7 @@ void Audio::setOutput(bool spdf)
     } else {
         spdif_init(44100);
         m_i2s_config.dma_buf_len = 192*2;
-        m_i2s_config.dma_buf_count = psramInit()?16:4;
+        m_i2s_config.dma_buf_count = 8;
         m_f_forceMono = false;
     }
 
@@ -270,9 +270,9 @@ Audio::Audio(bool internalDAC /* = false */, uint8_t channelEnabled /* = I2S_DAC
     m_i2s_config.channel_format       = I2S_CHANNEL_FMT_RIGHT_LEFT;
     m_i2s_config.intr_alloc_flags     = ESP_INTR_FLAG_LEVEL1; // interrupt priority
 #ifdef OLD_DMABUF_PARAMS
-    m_i2s_config.dma_buf_count        = 16;    // 4×512×16=32768
+    m_i2s_config.dma_buf_count        = 8;
 #else
-    m_i2s_config.dma_buf_count        = psramInit()?16:DMA_BUFCOUNT;
+    m_i2s_config.dma_buf_count        = DMA_BUFCOUNT;
 #endif
     m_i2s_config.dma_buf_len          = psramInit()?512:DMA_BUFLEN;
     m_i2s_config.use_apll             = APLL_DISABLE; // must be disabled in V2.0.1-RC1
