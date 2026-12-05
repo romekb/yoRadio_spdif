@@ -238,7 +238,10 @@ void Player::_play(uint16_t stationId) {
   
   const char* sourceUrl = config.station.url;
 #if defined(USE_DLNA)
-  if(config.getMode()==PM_DLNA) sourceUrl = config.dlnaUrl;
+  if(config.getMode()==PM_DLNA) {
+    sourceUrl = config.dlnaUrl;
+    dlnaWorkerResetTrackMetadata(stationId);
+  }
 #endif
   bool isConnected = false;
   if(config.getMode()==PM_SDCARD && SDC_CS!=255){
