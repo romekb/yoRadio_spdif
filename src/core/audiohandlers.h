@@ -76,6 +76,13 @@ void audio_showstreamtitle(const char *info) {
   #endif
 }
 
+void audio_id3v1(const char *info){
+#if defined(USE_DLNA)
+  if(config.getMode()==PM_DLNA && dlnaWorkerHasId3V2Title(config.lastStation())) return;
+#endif
+  audio_showstreamtitle(info);
+}
+
 void audio_error(const char *info) {
   player.setError(info);
 }
