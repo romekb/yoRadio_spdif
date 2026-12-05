@@ -78,13 +78,16 @@ function onMessage(event) {
       modesd = data.playermode=='modesd';
       modedlna = data.playermode=='modedlna';
 
-      // The mode switch is one button: SD card in WEB, DLNA in SD, globe in DLNA.
+      // Mode switch: SD card in WEB, DLNA logo in SD, globe in DLNA.
       getId('modeweb').classList.toggle('hidden', modesd || modedlna);
       getId('modesd').classList.toggle('hidden', !modesd && !modedlna);
       getId('dlnasvg').classList.toggle('hidden', !modesd);
       getId('globesvg').classList.toggle('hidden', !modedlna);
 
-      showById(['bitinfo'],[]);
+      // Keep the playlist button icons unchanged for each player mode.
+      if(modedlna) showById([],['plsvg','sdsvg','bitinfo','snuffle']);
+      else if(modesd) showById(['plsvg'],['sdsvg','bitinfo','snuffle']);
+      else showById(['sdsvg','bitinfo'],['plsvg','snuffle']);
       showById(['volslider'],['sdslider']);
       getId('toggleplaylist').classList.remove('active');
       getId('toggleplaylist').dataset.command = modedlna ? 'dlna' : 'toggle';
