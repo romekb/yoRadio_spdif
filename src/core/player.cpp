@@ -232,6 +232,10 @@ void Player::_play(uint16_t stationId) {
   if(!config.prepareForPlaying(stationId)) return;
   _loadVol(config.store.volume);
   
+  const char* sourceUrl = config.station.url;
+#if defined(USE_DLNA)
+  if(config.getMode()==PM_DLNA) sourceUrl = config.dlnaUrl;
+#endif
   bool isConnected = false;
   if(config.getMode()==PM_SDCARD && SDC_CS!=255){
     isConnected=connecttoFS(sdman,config.station.url,config.sdResumePos==0?_resumeFilePos:config.sdResumePos-player.sd_min);
@@ -242,8 +246,8 @@ void Player::_play(uint16_t stationId) {
      || config.getMode()==PM_DLNA
 #endif
   ) {
-    isConnected=connecttohost(config.station.url);
-    if(!isConnected) {Serial.println("##Retry connection..."); isConnected=connecttohost(config.station.url);}
+    isConnected=connecttohost(sourceUrl);
+    if(!isConnected) {Serial.println("##Retry connection..."); isConnected=connecttohost(sourceUrl);}
   }
   connproc = true;
   if(isConnected){
@@ -259,8 +263,8 @@ void Player::_play(uint16_t stationId) {
 #endif
     setOutputPins(true);
   }else{
-    telnet.printf("##ERROR#:\tError connecting to %.128s\n", config.station.url);
-    snprintf(config.tmpBuf, sizeof(config.tmpBuf), "Error connecting to %.128s", config.station.url); setError();
+    telnet.printf("##ERROR#:\tError connecting to %.128s\n", sourceUrl);
+    snprintf(config.tmpBuf, sizeof(config.tmpBuf), "Error connecting to %.128s", sourceUrl); setError();
     _stop(true);
   };
 }

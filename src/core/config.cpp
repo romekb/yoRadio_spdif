@@ -59,6 +59,7 @@ void Config::init() {
   sdResumePos = 0;
 #if defined(USE_DLNA)
   lastDlnaStation = 1;
+  dlnaUrl[0] = 0;
 #endif
   screensaverTicks = 0;
   screensaverPlayingTicks = 0;
@@ -342,6 +343,7 @@ void Config::initPlaylistMode(){
     if(_lastStation) loadStation(_lastStation);
     else {
       memset(station.url, 0, sizeof(station.url));
+      dlnaUrl[0] = 0;
       memset(station.name, 0, sizeof(station.name));
       strlcpy(station.name, "DLNA", sizeof(station.name));
       station.ovol = 0;
@@ -845,7 +847,8 @@ bool Config::loadStation(uint16_t ls) {
     DlnaEntry entry{};
     uint16_t count = playlistLength();
     if(!count || !ls || ls>count || !dlnaGetPlaylistTrack((uint32_t)ls-1, entry) ||
-       strlen(entry.url)>=sizeof(station.url)) return false;
+       strlen(entry.url)>=sizeof(dlnaUrl)) return false;
+    strlcpy(dlnaUrl, entry.url, sizeof(dlnaUrl));
     strlcpy(station.url, entry.url, sizeof(station.url));
     strlcpy(station.name, entry.title, sizeof(station.name));
     station.ovol = 0;

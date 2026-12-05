@@ -190,6 +190,7 @@ class Config {
     uint32_t sdResumePos;
 #if defined(USE_DLNA)
     uint16_t lastDlnaStation;
+    char dlnaUrl[512];
 #endif
     bool     emptyFS;
     uint16_t vuThreshold;
