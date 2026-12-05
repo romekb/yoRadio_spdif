@@ -1273,6 +1273,28 @@ void PlayListWidget::init(ScrollWidget* current){
 uint8_t PlayListWidget::_fillPlMenu(int from, uint8_t count) {
   int     ls      = from;
   uint8_t c       = 0;
+#if defined(USE_DLNA)
+  if(config.getMode()==PM_DLNA) {
+    const uint16_t total = config.playlistLength();
+    while(c < count) {
+      if(ls < 1 || ls > total) {
+        _printPLitem(c, "");
+      } else {
+        const char* stationName = config.stationByNum((uint16_t)ls);
+        char line[BUFLEN];
+        if(config.store.numplaylist && stationName[0]) {
+          snprintf(line, sizeof(line), "%d %s", ls, stationName);
+          _printPLitem(c, line);
+        } else {
+          _printPLitem(c, stationName);
+        }
+      }
+      ++ls;
+      ++c;
+    }
+    return c;
+  }
+#endif
   bool    finded  = false;
   if (config.playlistLength() == 0) {
     return 0;
