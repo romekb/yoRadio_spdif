@@ -34,7 +34,7 @@ bool dlnaBrowseFolder(const char* objectId, DlnaBrowsePage* page, uint32_t start
 bool dlnaOpenPlaylist(const char* objectId, uint32_t& trackCount);
 bool dlnaGetPlaylistTrack(uint32_t index, DlnaEntry& entry);
 // Non-blocking cache-only accessor for display/UI tasks.
-bool dlnaGetCachedPlaylistTrack(uint32_t index, DlnaEntry& entry);
+bool dlnaGetCachedPlaylistTitle(uint32_t index, char* title, size_t titleSize);
 void dlnaClosePlaylist();
 uint32_t dlnaPlaylistTrackCount();
 const char* dlnaPlaylistObjectId();
