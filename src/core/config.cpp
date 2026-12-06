@@ -897,7 +897,7 @@ char * Config::stationByNum(uint16_t num){
     memset(_stationBuf, 0, sizeof(_stationBuf));
     if(num && dlnaGetCachedPlaylistTitle((uint32_t)num-1, title, sizeof(title))) {
       strlcpy(_stationBuf, title, sizeof(_stationBuf));
-    }
+    } else sprintf(_stationBuf, "...", num);
     return _stationBuf;
   }
 #endif
