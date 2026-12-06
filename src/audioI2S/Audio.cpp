@@ -3181,9 +3181,24 @@ void Audio::processWebFile() {
     availableBytes = min(m_contentlength - byteCounter, availableBytes);
     if(m_audioDataSize) availableBytes = min(m_audioDataSize - (byteCounter - m_audioDataStart), availableBytes);
 
-    int16_t bytesAddedToBuffer = _client->read(InBuff.getWritePtr(), availableBytes);
+#if defined(USE_DLNA)
+    // Use a separate receive buffer only for DLNA web-file audio payload.
+    static uint8_t dlnaRawBuffer[2048];
+    bool captureDlnaRaw = config.getMode() == PM_DLNA && m_controlCounter == 100 &&
+                          (m_codec == CODEC_MP3 || m_codec == CODEC_AAC) &&
+                          getDatamode() == AUDIO_DATA;
+    if(captureDlnaRaw) availableBytes = min(availableBytes, (uint32_t)sizeof(dlnaRawBuffer));
+    uint8_t* readBuffer = captureDlnaRaw ? dlnaRawBuffer : InBuff.getWritePtr();
+#else
+    uint8_t* readBuffer = InBuff.getWritePtr();
+#endif
+
+    int16_t bytesAddedToBuffer = _client->read(readBuffer, availableBytes);
 
     if(bytesAddedToBuffer > 0) {
+#if defined(USE_DLNA)
+        if(captureDlnaRaw) memcpy(InBuff.getWritePtr(), dlnaRawBuffer, (size_t)bytesAddedToBuffer);
+#endif
         byteCounter  += bytesAddedToBuffer;  // Pull request #42
         if(m_f_chunked)             m_chunkcount   -= bytesAddedToBuffer;
         if(m_controlCounter == 100) audioDataCount += bytesAddedToBuffer;
