@@ -367,7 +367,7 @@ static void dlnaWorkerTask(void*) {
           dlnaSendError("Brak zapisanego serwera lub playlisty DLNA");
           break;
         }
-
+        config.setTitle("[LOADING PLAYLIST]");
         int selectedIndex = -1;
         for(uint8_t attempt = 0; attempt < 3 && selectedIndex < 0; ++attempt) {
           const uint8_t count = dlnaDiscoverServers(3000);
