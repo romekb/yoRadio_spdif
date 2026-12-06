@@ -3033,7 +3033,7 @@ void Audio::processWebStream() {
         f_stream = false;
         cnt_slow = 0;
         chunkSize = 0;
-        loopCnt = 0;
+        loopCnt = millis();
         tmr_1s = millis();
         m_metacount = m_metaint;
         readMetadata(0, true); // reset all static vars
@@ -3058,7 +3058,7 @@ void Audio::processWebStream() {
         tmr_1s = millis();
     }
     // if the buffer is often almost empty issue a warning - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-    if(InBuff.bufferFilled() > maxFrameSize) {f_tmr_1s = false; cnt_slow = 0; loopCnt = 0;}
+    if(InBuff.bufferFilled() > maxFrameSize) {f_tmr_1s = false; cnt_slow = 0; loopCnt = millis();}
     if(f_tmr_1s){
         cnt_slow ++;
         if(cnt_slow > 50){cnt_slow = 0; f_tmr_1s = false; AUDIO_INFO("slow stream, dropouts are possible");}
@@ -3070,8 +3070,7 @@ void Audio::processWebStream() {
     }
     // if the buffer can't filled for several seconds try a new connection - - - - - - - - - - - - - - - - - - - - - - -
     if(f_stream && !availableBytes){
-        loopCnt++;
-        if(loopCnt > 200000) {              // wait several seconds
+        if(millis()-loopCnt > 4000) {              // wait 4 seconds
             AUDIO_INFO("Stream lost -> try new connection");
             if(!connecttohost(m_lastHost)) recorderStop();
             return;
@@ -3174,7 +3173,7 @@ void Audio::processWebFile() {
 
     // if the buffer is often almost empty issue a warning  - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
     if(!f_webFileDataComplete && f_stream){
-        slowStreamDetection(InBuff.bufferFilled(), maxFrameSize);
+        if(slowStreamDetection(InBuff.bufferFilled(), maxFrameSize)) f_webFileDataComplete = true;
     }
 
     availableBytes = min((uint32_t)InBuff.writeSpace(), availableBytes);
@@ -5533,7 +5532,7 @@ bool Audio::readID3V1Tag(){
     // [2] https://en.wikipedia.org/wiki/ID3#ID3v1_and_ID3v1.1[5]
 }
 //----------------------------------------------------------------------------------------------------------------------
-void Audio::slowStreamDetection(uint32_t inBuffFilled, uint32_t maxFrameSize){
+bool Audio::slowStreamDetection(uint32_t inBuffFilled, uint32_t maxFrameSize){
     static uint32_t tmr_1s   = millis(); // timer 1 sec
     static bool     f_tmr_1s = false;
     static uint8_t  cnt_slow = 0;
@@ -5546,9 +5545,11 @@ void Audio::slowStreamDetection(uint32_t inBuffFilled, uint32_t maxFrameSize){
             if(cnt_slow > 50) AUDIO_INFO("slow stream, dropouts are possible");
             f_tmr_1s = false;
             cnt_slow = 0;
+            return true;
         }
     }
     else cnt_slow = 0;
+    return false;
 }
 //----------------------------------------------------------------------------------------------------------------------
 uint8_t Audio::determineOggCodec(uint8_t* data, uint16_t len){

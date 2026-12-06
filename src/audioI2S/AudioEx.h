@@ -297,7 +297,7 @@ private:
     uint16_t readMetadata(uint16_t b, bool first = false);
     size_t   chunkedDataTransfer(uint8_t* bytes);
     bool     readID3V1Tag();
-    void     slowStreamDetection(uint32_t inBuffFilled, uint32_t maxFrameSize);
+    bool     slowStreamDetection(uint32_t inBuffFilled, uint32_t maxFrameSize);
     uint8_t  determineOggCodec(uint8_t* data, uint16_t len);
     uint32_t ogg_correctResumeFilePos(uint32_t resumeFilePos);
     int32_t  flac_correctResumeFilePos(uint32_t resumeFilePos);
