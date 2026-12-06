@@ -345,27 +345,10 @@ static int dlnaResourceScore(const String& protocolInfo, const String& url) {
 
 // Normalize legacy Windows-1250 filenames returned as invalid UTF-8 by some servers.
 // Standards-compliant UTF-8 titles are preserved byte-for-byte.
+// Normalize Windows-1250 titles. Some servers first misinterpret CP1250
+// bytes as ISO-8859-1 and then emit valid UTF-8 (e.g. 0xB3 -> U+00B3).
+// Detect that signature and reverse the Latin-1 step before CP1250 conversion.
 static void dlnaNormalizeTitleEncoding(String& value) {
-  const uint8_t* bytes = (const uint8_t*)value.c_str();
-  const size_t length = value.length();
-  bool validUtf8 = true;
-  for (size_t i = 0; i < length;) {
-    uint8_t c = bytes[i];
-    if (c < 0x80) { ++i; continue; }
-    size_t count = c >= 0xF0 && c <= 0xF4 ? 4 :
-                   c >= 0xE0 && c <= 0xEF ? 3 :
-                   c >= 0xC2 && c <= 0xDF ? 2 : 0;
-    if (!count || i + count > length) { validUtf8 = false; break; }
-    for (size_t j = 1; j < count; ++j)
-      if (bytes[i + j] < 0x80 || bytes[i + j] > 0xBF) validUtf8 = false;
-    if (!validUtf8 || (c == 0xE0 && bytes[i + 1] < 0xA0) ||
-        (c == 0xED && bytes[i + 1] >= 0xA0) ||
-        (c == 0xF0 && bytes[i + 1] < 0x90) ||
-        (c == 0xF4 && bytes[i + 1] >= 0x90)) { validUtf8 = false; break; }
-    i += count;
-  }
-  if (validUtf8) return;
-
   static const uint16_t cp1250[128] = {
     0x20AC,0xFFFD,0x201A,0xFFFD,0x201E,0x2026,0x2020,0x2021,
     0xFFFD,0x2030,0x0160,0x2039,0x015A,0x0164,0x017D,0x0179,
@@ -384,18 +367,73 @@ static void dlnaNormalizeTitleEncoding(String& value) {
     0x0111,0x0144,0x0148,0x00F3,0x00F4,0x0151,0x00F6,0x00F7,
     0x0159,0x016F,0x00FA,0x0171,0x00FC,0x00FD,0x0163,0x02D9
   };
+
+  const uint8_t* bytes = (const uint8_t*)value.c_str();
+  const size_t length = value.length();
+  uint32_t codepoints[512];
+  size_t count = 0;
+  bool validUtf8 = true;
+  bool latin1Cp1250Signature = false;
+
+  for (size_t i = 0; i < length && count < 512;) {
+    uint8_t c = bytes[i];
+    uint32_t code = 0;
+    size_t n = 0;
+    if (c < 0x80) { code = c; n = 1; }
+    else if (c >= 0xC2 && c <= 0xDF) { code = c & 0x1F; n = 2; }
+    else if (c >= 0xE0 && c <= 0xEF) { code = c & 0x0F; n = 3; }
+    else if (c >= 0xF0 && c <= 0xF4) { code = c & 0x07; n = 4; }
+    else { validUtf8 = false; break; }
+    if (i + n > length) { validUtf8 = false; break; }
+    for (size_t j = 1; j < n; ++j) {
+      if (bytes[i + j] < 0x80 || bytes[i + j] > 0xBF) { validUtf8 = false; break; }
+      code = (code << 6) | (bytes[i + j] & 0x3F);
+    }
+    if (!validUtf8 || (n == 3 && ((c == 0xE0 && bytes[i + 1] < 0xA0) ||
+        (c == 0xED && bytes[i + 1] >= 0xA0))) ||
+        (n == 4 && ((c == 0xF0 && bytes[i + 1] < 0x90) ||
+        (c == 0xF4 && bytes[i + 1] >= 0x90)))) { validUtf8 = false; break; }
+    codepoints[count++] = code;
+    if (code >= 0x80 && code <= 0xFF && cp1250[code - 0x80] != code)
+      latin1Cp1250Signature = true;
+    i += n;
+  }
+
   String converted;
   converted.reserve(length * 2);
-  for (size_t i = 0; i < length; ++i) {
-    uint32_t code = bytes[i] < 0x80 ? bytes[i] : cp1250[bytes[i] - 0x80];
-    if (code < 0x80) converted += (char)code;
-    else if (code < 0x800) {
-      converted += (char)(0xC0 | (code >> 6));
-      converted += (char)(0x80 | (code & 0x3F));
-    } else {
-      converted += (char)(0xE0 | (code >> 12));
-      converted += (char)(0x80 | ((code >> 6) & 0x3F));
-      converted += (char)(0x80 | (code & 0x3F));
+  if (validUtf8) {
+    for (size_t i = 0; i < count; ++i) {
+      uint32_t code = codepoints[i];
+      if (latin1Cp1250Signature && code >= 0x80 && code <= 0xFF)
+        code = cp1250[code - 0x80];
+      if (code < 0x80) converted += (char)code;
+      else if (code < 0x800) {
+        converted += (char)(0xC0 | (code >> 6));
+        converted += (char)(0x80 | (code & 0x3F));
+      } else if (code < 0x10000) {
+        converted += (char)(0xE0 | (code >> 12));
+        converted += (char)(0x80 | ((code >> 6) & 0x3F));
+        converted += (char)(0x80 | (code & 0x3F));
+      } else {
+        converted += (char)(0xF0 | (code >> 18));
+        converted += (char)(0x80 | ((code >> 12) & 0x3F));
+        converted += (char)(0x80 | ((code >> 6) & 0x3F));
+        converted += (char)(0x80 | (code & 0x3F));
+      }
+    }
+  } else {
+    // Raw non-UTF-8 response: treat its bytes as Windows-1250.
+    for (size_t i = 0; i < length; ++i) {
+      uint32_t code = bytes[i] < 0x80 ? bytes[i] : cp1250[bytes[i] - 0x80];
+      if (code < 0x80) converted += (char)code;
+      else if (code < 0x800) {
+        converted += (char)(0xC0 | (code >> 6));
+        converted += (char)(0x80 | (code & 0x3F));
+      } else {
+        converted += (char)(0xE0 | (code >> 12));
+        converted += (char)(0x80 | ((code >> 6) & 0x3F));
+        converted += (char)(0x80 | (code & 0x3F));
+      }
     }
   }
   value = converted;
