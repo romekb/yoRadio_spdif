@@ -2213,7 +2213,7 @@ bool Audio::pauseResume() {
         m_f_running = !m_f_running;
         retVal = true;
         if(!m_f_running) {
-            memset(m_outBuff, 0, sizeof(m_outBuff));               //Clear OutputBuffer
+            if (m_outBuff) memset(m_outBuff, 0, 2048 * 2 * sizeof(int16_t));               //Clear OutputBuffer
             if (m_spdif_output) spdif_clear_queue();
             else i2s_zero_dma_buffer((i2s_port_t) m_i2s_num);
         }
