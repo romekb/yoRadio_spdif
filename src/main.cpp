@@ -125,6 +125,7 @@ void loop() {
     config.modeChangePending = false;
     config.changeMode(config.newConfigMode);
   }
+#if 0
   // check heap memory every 30 seconds
   // borrowed from https://github.com/Witaliy76/JC3248W535C
   static uint32_t lastMemoryCheck = 0;
@@ -151,6 +152,8 @@ void loop() {
     }
     lastMemoryCheck = millis();
   }
+
+#endif
 
   timekeeper.loop1();
   telnet.loop();
