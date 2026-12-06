@@ -4,11 +4,12 @@
 #include "dlna_playlist.h"
 #include <string.h>
 #include <Preferences.h>
+#include <esp_heap_caps.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 
 static DlnaClient s_client;
-static DlnaServer s_servers[DLNA_MAX_SERVERS];
+static DlnaServer* s_servers = nullptr;
 static uint8_t s_serverCount = 0;
 static bool s_serverSelected = false;
 static String s_controlUrl;
@@ -60,6 +61,17 @@ void dlnaSaveResumeTrack(uint16_t track) {
 }
 
 uint8_t dlnaDiscoverServers(uint32_t timeoutMs) {
+  // The server descriptors are ordinary text data, not DMA memory.
+  // Allocate this table once in PSRAM to preserve scarce INTERNAL RAM.
+  if (!s_servers) {
+    s_servers = (DlnaServer*)heap_caps_malloc(
+        DLNA_MAX_SERVERS * sizeof(DlnaServer), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!s_servers) {
+      s_serverCount = 0;
+      Serial.println("[DLNA] Server list PSRAM allocation failed");
+      return 0;
+    }
+  }
   // Refresh the server list without invalidating an active server/folder
   // selection. Playback may continue while SSDP discovery is running.
   s_serverCount = s_client.discover(s_servers, DLNA_MAX_SERVERS, timeoutMs);
@@ -71,7 +83,7 @@ uint8_t dlnaServerCount() {
 }
 
 const DlnaServer* dlnaServerAt(uint8_t index) {
-  return index < s_serverCount ? &s_servers[index] : nullptr;
+  return s_servers && index < s_serverCount ? &s_servers[index] : nullptr;
 }
 
 bool dlnaSelectServer(uint8_t index) {
@@ -85,7 +97,7 @@ bool dlnaSelectServer(uint8_t index) {
     s_client.freeBrowsePage(s_page);
     s_page = nullptr;
   }
-  if (index >= s_serverCount) {
+  if (!s_servers || index >= s_serverCount) {
     if (s_pageMutex) xSemaphoreGive(s_pageMutex);
     return false;
   }
