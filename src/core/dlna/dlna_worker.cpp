@@ -176,48 +176,76 @@ static void dlnaSendListing(const char* objectId, uint32_t startingIndex, bool r
 }
 
 
-static void dlnaId3Field(const uint8_t* source, size_t length, char* output, size_t outputSize) {
-  if(!output || !outputSize) return;
-  while(length && (source[length - 1] == ' ' || source[length - 1] == 0)) --length;
-
-  char raw[61];
-  if(length > sizeof(raw) - 1) length = sizeof(raw) - 1;
-  memcpy(raw, source, length);
-  raw[length] = 0;
-
+// Convert legacy Windows-1250 text to UTF-8. Valid UTF-8 is kept unchanged.
+static size_t dlnaCp1250ToUtf8(const uint8_t* source, size_t length, char* output, size_t outputSize) {
+  static const uint16_t cp1250[128] = {
+    0x20AC,0xFFFD,0x201A,0xFFFD,0x201E,0x2026,0x2020,0x2021,
+    0xFFFD,0x2030,0x0160,0x2039,0x015A,0x0164,0x017D,0x0179,
+    0xFFFD,0x2018,0x2019,0x201C,0x201D,0x2022,0x2013,0x2014,
+    0xFFFD,0x2122,0x0161,0x203A,0x015B,0x0165,0x017E,0x017A,
+    0x00A0,0x02C7,0x02D8,0x0141,0x00A4,0x0104,0x00A6,0x00A7,
+    0x00A8,0x00A9,0x015E,0x00AB,0x00AC,0x00AD,0x00AE,0x017B,
+    0x00B0,0x00B1,0x02DB,0x0142,0x00B4,0x00B5,0x00B6,0x00B7,
+    0x00B8,0x0105,0x015F,0x00BB,0x013D,0x02DD,0x013E,0x017C,
+    0x0154,0x00C1,0x00C2,0x0102,0x00C4,0x0139,0x0106,0x00C7,
+    0x010C,0x00C9,0x0118,0x00CB,0x011A,0x00CD,0x00CE,0x010E,
+    0x0110,0x0143,0x0147,0x00D3,0x00D4,0x0150,0x00D6,0x00D7,
+    0x0158,0x016E,0x00DA,0x0170,0x00DC,0x00DD,0x0162,0x00DF,
+    0x0155,0x00E1,0x00E2,0x0103,0x00E4,0x013A,0x0107,0x00E7,
+    0x010D,0x00E9,0x0119,0x00EB,0x011B,0x00ED,0x00EE,0x010F,
+    0x0111,0x0144,0x0148,0x00F3,0x00F4,0x0151,0x00F6,0x00F7,
+    0x0159,0x016F,0x00FA,0x0171,0x00FC,0x00FD,0x0163,0x02D9
+  };
+  if (!output || !outputSize) return 0;
   size_t used = 0;
-  for(size_t i = 0; i < length;) {
-    uint8_t c = (uint8_t)raw[i];
-    if(c < 0x80) {
-      if(used + 1 >= outputSize) break;
-      output[used++] = (char)c;
-      ++i;
-      continue;
-    }
-
-    size_t utf8Length = c >= 0xF0 && c <= 0xF4 ? 4 :
-                        c >= 0xE0 && c <= 0xEF ? 3 :
-                        c >= 0xC2 && c <= 0xDF ? 2 : 0;
-    bool validUtf8 = utf8Length && i + utf8Length <= length;
-    for(size_t j = 1; validUtf8 && j < utf8Length; ++j) {
-      uint8_t next = (uint8_t)raw[i + j];
-      if(next < 0x80 || next > 0xBF) validUtf8 = false;
-    }
-    if(validUtf8) {
-      if(used + utf8Length >= outputSize) break;
-      memcpy(output + used, raw + i, utf8Length);
-      used += utf8Length;
-      i += utf8Length;
+  for (size_t i = 0; i < length; ++i) {
+    uint32_t code = source[i] < 0x80 ? source[i] : cp1250[source[i] - 0x80];
+    size_t need = code < 0x80 ? 1 : code < 0x800 ? 2 : 3;
+    if (used + need >= outputSize) break;
+    if (need == 1) output[used++] = (char)code;
+    else if (need == 2) {
+      output[used++] = (char)(0xC0 | (code >> 6));
+      output[used++] = (char)(0x80 | (code & 0x3F));
     } else {
-      // Match Audio::latinToUTF8(), including its Polish 0xF1 correction.
-      if(c == 0xF1) c = 0xC1;
-      if(used + 2 >= outputSize) break;
-      output[used++] = (char)(0xC0 | (c >> 6));
-      output[used++] = (char)(0x80 | (c & 0x3F));
-      ++i;
+      output[used++] = (char)(0xE0 | (code >> 12));
+      output[used++] = (char)(0x80 | ((code >> 6) & 0x3F));
+      output[used++] = (char)(0x80 | (code & 0x3F));
     }
   }
   output[used] = 0;
+  return used;
+}
+
+static bool dlnaIsValidUtf8(const uint8_t* data, size_t length) {
+  for (size_t i = 0; i < length;) {
+    uint8_t c = data[i];
+    if (c < 0x80) { ++i; continue; }
+    size_t count = c >= 0xF0 && c <= 0xF4 ? 4 :
+                   c >= 0xE0 && c <= 0xEF ? 3 :
+                   c >= 0xC2 && c <= 0xDF ? 2 : 0;
+    if (!count || i + count > length) return false;
+    for (size_t j = 1; j < count; ++j)
+      if (data[i + j] < 0x80 || data[i + j] > 0xBF) return false;
+    if ((c == 0xE0 && data[i + 1] < 0xA0) ||
+        (c == 0xED && data[i + 1] >= 0xA0) ||
+        (c == 0xF0 && data[i + 1] < 0x90) ||
+        (c == 0xF4 && data[i + 1] >= 0x90)) return false;
+    i += count;
+  }
+  return true;
+}
+
+static void dlnaId3Field(const uint8_t* source, size_t length, char* output, size_t outputSize) {
+  if (!output || !outputSize) return;
+  while (length && (source[length - 1] == ' ' || source[length - 1] == 0)) --length;
+  if (length > 60) length = 60;
+  if (dlnaIsValidUtf8(source, length)) {
+    if (length >= outputSize) length = outputSize - 1;
+    memcpy(output, source, length);
+    output[length] = 0;
+  } else {
+    dlnaCp1250ToUtf8(source, length, output, outputSize);
+  }
 }
 
 static void dlnaReadId3V1(const DlnaJob& job) {
