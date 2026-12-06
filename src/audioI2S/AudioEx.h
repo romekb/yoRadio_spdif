@@ -538,7 +538,7 @@ private:
     uint8_t         m_filterType[2];                // lowpass, highpass
     uint8_t         m_streamType = ST_NONE;
     uint8_t         m_ID3Size = 0;                  // lengt of ID3frame - ID3header
-    int16_t         m_outBuff[2048*2];              // Interleaved L/R
+    int16_t*        m_outBuff = nullptr;              // Interleaved L/R, allocated in PSRAM
     int16_t         m_validSamples = 0;
     int16_t         m_curSample = 0;
     uint16_t        m_datamode = 0;                 // Statemaschine
