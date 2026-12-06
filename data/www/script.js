@@ -139,7 +139,15 @@ function onMessage(event) {
         setupElement(item.id, item.value);
       });
     }else{
-      if(typeof data.current !== 'undefined') { setCurrentItem(data.current); return; }
+      if(typeof data.current !== 'undefined') {
+        const previousItem = Number(currentItem);
+        const nextItem = Number(data.current);
+        const pageChanged = modedlna && previousItem > 0 && nextItem > 0 &&
+          Math.floor((previousItem - 1) / 50) !== Math.floor((nextItem - 1) / 50);
+        setCurrentItem(nextItem);
+        if(pageChanged) generatePlaylist(`http://${hostname}/data/playlist.csv?` + new Date().getTime());
+        return;
+      }
       if(typeof data.file !== 'undefined') { generatePlaylist(data.file+"?"+new Date().getTime()); websocket.send('submitplaylistdone=1'); return; }
       if(typeof data.act !== 'undefined'){ data.act.forEach(showclass=> { classEach(showclass, function(el) { el.classList.remove("hidden"); }); }); return; }
       Object.keys(data).forEach(key=>{
@@ -218,7 +226,7 @@ function setCurrentItem(item){
   currentItem=item;
   const playlist = getId("playlist");
   let topPos = 0, lih = 0;
-  playlist.querySelectorAll('li').forEach((item, index)=>{ item.attr('class','play'); if(index+1==currentItem){ item.classList.add("active"); topPos = item.offsetTop; lih = item.offsetHeight; } });
+  playlist.querySelectorAll('li').forEach((item)=>{ item.attr('class','play'); if(Number(item.attr('attr-id'))===Number(currentItem)){ item.classList.add("active"); topPos = item.offsetTop; lih = item.offsetHeight; } });
   playlist.scrollTo({ top: (topPos-playlist.offsetHeight/2+lih/2), left: 0, behavior: 'smooth' });
 }
 function initPLEditor(){
