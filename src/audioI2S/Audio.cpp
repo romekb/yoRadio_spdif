@@ -12,6 +12,7 @@
  *
  */
 #include "AudioEx.h"
+#include <esp_heap_caps.h>
 #include "../core/config.h"
 #include "../core/recorder.h"
 #include "spdif.h"
@@ -255,6 +256,11 @@ Audio::Audio(bool internalDAC /* = false */, uint8_t channelEnabled /* = I2S_DAC
     //    I2S_DAC_CHANNEL_LEFT_EN  = 2,     Enable I2S built-in DAC left  channel, maps to DAC channel 2 on GPIO26
     //    I2S_DAC_CHANNEL_BOTH_EN  = 0x3,   Enable both of the I2S built-in DAC channels.
     //    I2S_DAC_CHANNEL_MAX      = 0x4,   I2S built-in DAC mode max index
+    // Decoded PCM is consumed by CPU code; it is not an I2S DMA buffer.
+    // Keep this 8 KB buffer in PSRAM to reduce permanent INTERNAL RAM usage.
+    m_outBuff = (int16_t*)heap_caps_malloc(2048 * 2 * sizeof(int16_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!m_outBuff) m_outBuff = (int16_t*)malloc(2048 * 2 * sizeof(int16_t));
+    if (!m_outBuff) log_e("Failed to allocate PCM output buffer");
     mutex_playAudioData = xSemaphoreCreateMutex();
     mutex_audioTask     = xSemaphoreCreateMutex();
 
@@ -321,6 +327,7 @@ Audio::~Audio() {
     i2s_driver_uninstall((i2s_port_t)m_i2s_num); // #215 free I2S buffer
     vSemaphoreDelete(mutex_playAudioData);
     vSemaphoreDelete(mutex_audioTask);
+    if (m_outBuff) { free(m_outBuff); m_outBuff = nullptr; }
 }
 //---------------------------------------------------------------------------------------------------------------------
 void Audio::setDefaults() {
@@ -2193,7 +2200,7 @@ uint32_t Audio::stopSong() {
         AUDIO_INFO("Closing audio file");
         log_w("Closing audio file");  // for debug
     }
-    memset(m_outBuff, 0, sizeof(m_outBuff));     //Clear OutputBuffer
+    if (m_outBuff) memset(m_outBuff, 0, 2048 * 2 * sizeof(int16_t));     //Clear OutputBuffer
     if (m_spdif_output) spdif_clear_queue();
     else i2s_zero_dma_buffer((i2s_port_t) m_i2s_num);
     return pos;
@@ -4273,6 +4280,10 @@ int Audio::sendBytes(uint8_t* data, size_t len) {
         return nextSync;
     }
     // m_f_playing is true at this pos
+    if (!m_outBuff) {
+        log_e("PCM output buffer unavailable");
+        return 0;
+    }
     bytesLeft = len;
     int ret = 0;
     int bytesDecoded = 0;
