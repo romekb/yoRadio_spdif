@@ -343,9 +343,68 @@ static int dlnaResourceScore(const String& protocolInfo, const String& url) {
   return dlnaAudioMime(mime) ? 50 : -1;
 }
 
+// Normalize legacy Windows-1250 filenames returned as invalid UTF-8 by some servers.
+// Standards-compliant UTF-8 titles are preserved byte-for-byte.
+static void dlnaNormalizeTitleEncoding(String& value) {
+  const uint8_t* bytes = (const uint8_t*)value.c_str();
+  const size_t length = value.length();
+  bool validUtf8 = true;
+  for (size_t i = 0; i < length;) {
+    uint8_t c = bytes[i];
+    if (c < 0x80) { ++i; continue; }
+    size_t count = c >= 0xF0 && c <= 0xF4 ? 4 :
+                   c >= 0xE0 && c <= 0xEF ? 3 :
+                   c >= 0xC2 && c <= 0xDF ? 2 : 0;
+    if (!count || i + count > length) { validUtf8 = false; break; }
+    for (size_t j = 1; j < count; ++j)
+      if (bytes[i + j] < 0x80 || bytes[i + j] > 0xBF) validUtf8 = false;
+    if (!validUtf8 || (c == 0xE0 && bytes[i + 1] < 0xA0) ||
+        (c == 0xED && bytes[i + 1] >= 0xA0) ||
+        (c == 0xF0 && bytes[i + 1] < 0x90) ||
+        (c == 0xF4 && bytes[i + 1] >= 0x90)) { validUtf8 = false; break; }
+    i += count;
+  }
+  if (validUtf8) return;
+
+  static const uint16_t cp1250[128] = {
+    0x20AC,0xFFFD,0x201A,0xFFFD,0x201E,0x2026,0x2020,0x2021,
+    0xFFFD,0x2030,0x0160,0x2039,0x015A,0x0164,0x017D,0x0179,
+    0xFFFD,0x2018,0x2019,0x201C,0x201D,0x2022,0x2013,0x2014,
+    0xFFFD,0x2122,0x0161,0x203A,0x015B,0x0165,0x017E,0x017A,
+    0x00A0,0x02C7,0x02D8,0x0141,0x00A4,0x0104,0x00A6,0x00A7,
+    0x00A8,0x00A9,0x015E,0x00AB,0x00AC,0x00AD,0x00AE,0x017B,
+    0x00B0,0x00B1,0x02DB,0x0142,0x00B4,0x00B5,0x00B6,0x00B7,
+    0x00B8,0x0105,0x015F,0x00BB,0x013D,0x02DD,0x013E,0x017C,
+    0x0154,0x00C1,0x00C2,0x0102,0x00C4,0x0139,0x0106,0x00C7,
+    0x010C,0x00C9,0x0118,0x00CB,0x011A,0x00CD,0x00CE,0x010E,
+    0x0110,0x0143,0x0147,0x00D3,0x00D4,0x0150,0x00D6,0x00D7,
+    0x0158,0x016E,0x00DA,0x0170,0x00DC,0x00DD,0x0162,0x00DF,
+    0x0155,0x00E1,0x00E2,0x0103,0x00E4,0x013A,0x0107,0x00E7,
+    0x010D,0x00E9,0x0119,0x00EB,0x011B,0x00ED,0x00EE,0x010F,
+    0x0111,0x0144,0x0148,0x00F3,0x00F4,0x0151,0x00F6,0x00F7,
+    0x0159,0x016F,0x00FA,0x0171,0x00FC,0x00FD,0x0163,0x02D9
+  };
+  String converted;
+  converted.reserve(length * 2);
+  for (size_t i = 0; i < length; ++i) {
+    uint32_t code = bytes[i] < 0x80 ? bytes[i] : cp1250[bytes[i] - 0x80];
+    if (code < 0x80) converted += (char)code;
+    else if (code < 0x800) {
+      converted += (char)(0xC0 | (code >> 6));
+      converted += (char)(0x80 | (code & 0x3F));
+    } else {
+      converted += (char)(0xE0 | (code >> 12));
+      converted += (char)(0x80 | ((code >> 6) & 0x3F));
+      converted += (char)(0x80 | (code & 0x3F));
+    }
+  }
+  value = converted;
+}
+
 static bool dlnaParseEntry(const String& didl, int entryStart, int entryEnd, bool isContainer, DlnaEntry& entry) {
   String id = dlnaAttribute(didl, entryStart, entryEnd, "id");
   String title = dlnaElementText(didl, "title", entryStart, entryEnd);
+  dlnaNormalizeTitleEncoding(title);
   if (!dlnaCopy(entry.id, sizeof(entry.id), id) ||
       !dlnaCopy(entry.title, sizeof(entry.title), title)) return false;
 
