@@ -148,12 +148,10 @@ struct config_t
   uint16_t  timeSyncIntervalRTC;
   uint16_t  weatherSyncInterval;
   uint16_t  recallStation;
-#if defined(USE_DLNA)
   char      dlnaServerUsn[128];
   char      dlnaServerLocation[192];
   char      dlnaPlaylistObjectId[128];
   uint16_t  dlnaLastTrack;
-#endif
 };
 static_assert(EEPROM_START + sizeof(config_t) <= EEPROM_SIZE, "config_t exceeds EEPROM storage");
 
