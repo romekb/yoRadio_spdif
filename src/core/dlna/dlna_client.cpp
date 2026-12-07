@@ -194,10 +194,8 @@ bool DlnaClient::resolveContentDirectory(const DlnaServer& server, String& contr
   uint32_t lastData = millis();
   bool tooLarge = false;
 
-  while (stream && (http.connected() || stream->available()) &&
-         (contentLength < 0 || used < (size_t)contentLength)) {
-    while (stream->available() &&
-           (contentLength < 0 || used < (size_t)contentLength)) {
+  while (stream && (http.connected() || stream->available())) {
+    while (stream->available()) {
       int ch = stream->read();
       if (ch < 0) break;
       if (xml.length() >= DLNA_DESCRIPTION_MAX_SIZE) {
@@ -547,8 +545,10 @@ bool DlnaClient::browse(const String& controlUrl, const String& objectId,
   Stream* stream = http.getStreamPtr();
   uint32_t lastData = millis();
   bool tooLarge = false;
-  while (stream && (http.connected() || stream->available())) {
-    while (stream->available()) {
+  while (stream && (http.connected() || stream->available()) &&
+         (contentLength < 0 || used < (size_t)contentLength)) {
+    while (stream->available() &&
+           (contentLength < 0 || used < (size_t)contentLength)) {
       int ch = stream->read();
       if (ch < 0) break;
       if (used >= SOAP_MAX_SIZE) { tooLarge = true; break; }
