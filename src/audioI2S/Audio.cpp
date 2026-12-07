@@ -3210,7 +3210,7 @@ void Audio::processWebFile() {
 
 #if defined(USE_DLNA)
     // Use a separate receive buffer only for DLNA web-file audio payload.
-    static uint8_t dlnaRawBuffer[2048];
+    static uint8_t dlnaRawBuffer[1024];
     bool captureDlnaRaw = config.getMode() == PM_DLNA && m_controlCounter == 100 &&
                           (m_codec == CODEC_MP3 || m_codec == CODEC_AAC) &&
                           getDatamode() == AUDIO_DATA;
