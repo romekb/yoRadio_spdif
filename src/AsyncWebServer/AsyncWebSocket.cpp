@@ -329,17 +329,17 @@ AsyncWebSocketBasicMessage::~AsyncWebSocketBasicMessage() {
   if(_sent == _len && _acked == _ack){
     _status = WS_MSG_SENT;
   }
-  WSDBG("BASIC ACK len=%u total=%u sent=%u ack=%u acked=%u->%u status=%u\\n",
+  WSDBG("BASIC ACK len=%u total=%u sent=%u ack=%u acked=%u->%u status=%u\n",
         (unsigned)len, (unsigned)_len, (unsigned)_sent, (unsigned)_ack,
         (unsigned)ackBefore, (unsigned)_acked, (unsigned)_status);
 }
  size_t AsyncWebSocketBasicMessage::send(AsyncClient *client)  {
   if(_status != WS_MSG_SENDING) {
-    WSDBG("BASIC SEND skip=status status=%u\\n", (unsigned)_status);
+    WSDBG("BASIC SEND skip=status status=%u\n", (unsigned)_status);
     return 0;
   }
   if(_acked < _ack){
-    WSDBG("BASIC SEND blocked total=%u sent=%u ack=%u acked=%u deficit=%u\\n",
+    WSDBG("BASIC SEND blocked total=%u sent=%u ack=%u acked=%u deficit=%u\n",
           (unsigned)_len, (unsigned)_sent, (unsigned)_ack, (unsigned)_acked,
           (unsigned)(_ack - _acked));
     return 0;
@@ -347,14 +347,14 @@ AsyncWebSocketBasicMessage::~AsyncWebSocketBasicMessage() {
   if(_sent == _len){
     if(_acked == _ack)
       _status = WS_MSG_SENT;
-    WSDBG("BASIC SEND end total=%u sent=%u ack=%u acked=%u status=%u\\n",
+    WSDBG("BASIC SEND end total=%u sent=%u ack=%u acked=%u status=%u\n",
           (unsigned)_len, (unsigned)_sent, (unsigned)_ack, (unsigned)_acked,
           (unsigned)_status);
     return 0;
   }
   if(_sent > _len){
       _status = WS_MSG_ERROR;
-      WSDBG("BASIC SEND ERROR total=%u sent=%u ack=%u acked=%u\\n",
+      WSDBG("BASIC SEND ERROR total=%u sent=%u ack=%u acked=%u\n",
             (unsigned)_len, (unsigned)_sent, (unsigned)_ack, (unsigned)_acked);
       return 0;
   }
@@ -379,7 +379,7 @@ AsyncWebSocketBasicMessage::~AsyncWebSocketBasicMessage() {
       _sent -= (toSend - sent);
       _ack -= (toSend - sent);
   }
-  WSDBG("BASIC SEND total=%u window=%u requested=%u returned=%u sent=%u->%u ack=%u->%u acked=%u final=%u status=%u\\n",
+  WSDBG("BASIC SEND total=%u window=%u requested=%u returned=%u sent=%u->%u ack=%u->%u acked=%u final=%u status=%u\n",
         (unsigned)_len, (unsigned)window, (unsigned)toSend, (unsigned)sent,
         (unsigned)sentBefore, (unsigned)_sent, (unsigned)ackBefore, (unsigned)_ack,
         (unsigned)_acked, final ? 1U : 0U, (unsigned)_status);
