@@ -1047,7 +1047,7 @@ void Audio::showID3Tag(const char* tag, const char* value){
     if(!strcmp(tag, "TOL")) sprintf(chbuf, "Original Lyricist(s)/text writer(s): %s", value);
     if(!strcmp(tag, "TOR")) sprintf(chbuf, "Original release year: %s", value);
     if(!strcmp(tag, "TOT")) sprintf(chbuf, "Original album/Movie/Show title: %s", value);
-    if(!strcmp(tag, "TP1")) sprintf(chbuf, "Lead artist(s)/Lead performer(s)/Soloist(s)/Performing group: %s", value);
+    if(!strcmp(tag, "TP1")) { sprintf(chbuf, "Lead artist(s)/Lead performer(s)/Soloist(s)/Performing group: %s", value); if(audio_id3artist) audio_id3artist(value); }
     if(!strcmp(tag, "TP2")) sprintf(chbuf, "Band/Orchestra/Accompaniment: %s", value);
     if(!strcmp(tag, "TP3")) sprintf(chbuf, "Conductor/Performer refinement: %s", value);
     if(!strcmp(tag, "TP4")) sprintf(chbuf, "Interpreted, remixed, or otherwise modified by: %s", value);
@@ -1059,7 +1059,7 @@ void Audio::showID3Tag(const char* tag, const char* value){
     if(!strcmp(tag, "TSI")) sprintf(chbuf, "Size: %s", value);
     if(!strcmp(tag, "TSS")) sprintf(chbuf, "Software/hardware and settings used for encoding: %s", value);
     if(!strcmp(tag, "TT1")) sprintf(chbuf, "Content group description: %s", value);
-    if(!strcmp(tag, "TT2")) sprintf(chbuf, "Title/Songname/Content description: %s", value);
+    if(!strcmp(tag, "TT2")) { sprintf(chbuf, "Title/Songname/Content description: %s", value); if(audio_id3title) audio_id3title(value); }
     if(!strcmp(tag, "TT3")) sprintf(chbuf, "Subtitle/Description refinement: %s", value);
     if(!strcmp(tag, "TXT")) sprintf(chbuf, "Lyricist/text writer: %s", value);
     if(!strcmp(tag, "TXX")) sprintf(chbuf, "User defined text information frame: %s", value);
@@ -1812,26 +1812,47 @@ int Audio::read_ID3_Header(uint8_t *data, size_t len) {
 
     // -- section V2.2 only , greater Vers above ----
     if(m_controlCounter == 10){ // frames in V2.2, 3bytes identifier, 3bytes size descriptor
+        // The tag may end exactly after the previous frame, without padding.
+        // Do not interpret the first MPEG audio bytes as another ID3 frame.
+        if(headerSize == 0){
+            m_controlCounter = 99;
+            return 0;
+        }
+        // A shorter remainder can only be padding; consume it before audio.
+        if(headerSize < 6){
+            size_t padding = headerSize;
+            headerSize = 0;
+            m_controlCounter = 99;
+            return padding;
+        }
         frameid[0] = *(data + 0);
         frameid[1] = *(data + 1);
         frameid[2] = *(data + 2);
         frameid[3] = 0;
         for(uint8_t i = 0; i < 4; i++) tag[i] = frameid[i]; // tag = frameid
-        headerSize -= 3;
-        size_t len = bigEndian(data + 3, 3);
-        headerSize -= 3;
-        headerSize -= len;
+        size_t frameLen = bigEndian(data + 3, 3);
+
+        // A frame must fit both the remaining ID3 tag and the current input buffer.
+        if(headerSize < 6 || frameLen > headerSize - 6) {
+            m_controlCounter = 99;
+            return 0;
+        }
+        if(frameLen + 6 > len) {
+            return 0;
+        }
+
+        headerSize -= 6 + frameLen;
         char value[256];
-        size_t tmp = len;
-        if(tmp > 254) tmp = 254;
-        memcpy(value, (data + 7), tmp);
-        value[tmp+1] = 0;
+        size_t textLen = frameLen;
+        if(textLen > 0) textLen--; // Skip the text-encoding byte.
+        if(textLen > sizeof(value) - 1) textLen = sizeof(value) - 1;
+        memcpy(value, data + 7, textLen);
+        value[textLen] = 0;
         chbuf[0] = 0;
 
         showID3Tag(tag, value);
-        if(len == 0) m_controlCounter = 98;
 
-        return 3 + 3 + len;
+        return 6 + frameLen;
     }
     // -- end section V2.2 -----------
 
