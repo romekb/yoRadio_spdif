@@ -157,10 +157,28 @@ void Player::loop() {
     switch (requestP.type){
       case PR_STOP: _stop(); break;
       case PR_PLAY: {
-        if (requestP.payload>0) {
-          config.setLastStation((uint16_t)requestP.payload);
+        uint16_t stationId = (uint16_t)abs(requestP.payload);
+        if (requestP.payload>0) config.setLastStation(stationId);
+#if defined(USE_DLNA)
+        if (config.getMode()==PM_DLNA && stationId) {
+          uint32_t playableTrack = 0;
+          if (!dlnaFindPlayableTrack(stationId, playableTrack)) {
+            if (playableTrack) config.setLastStation((uint16_t)playableTrack);
+            else config.setLastStation(1);
+            Serial.printf("[DLNA] No supported MP3/AAC/M4A track found from position %u\n", (unsigned)stationId);
+            config.setTitle("[NO SUPPORTED DLNA TRACK]");
+            netserver.requestOnChange(ITEM, 0);
+            break;
+          }
+          stationId = (uint16_t)playableTrack;
+          config.setLastStation(stationId);
         }
-        _play((uint16_t)abs(requestP.payload)); 
+#endif
+        _play(stationId);
+#if defined(USE_DLNA)
+        if (config.getMode()==PM_DLNA && stationId && status()==PLAYING)
+          dlnaMarkTrackPlaying(stationId);
+#endif
         if (player_on_station_change) player_on_station_change(); 
         pm.on_station_change();
         break;
