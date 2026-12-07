@@ -415,31 +415,41 @@ static void dlnaWorkerTask(void*) {
         }
         config.setTitle("[LOADING PLAYLIST]");
         int selectedIndex = -1;
-        for(uint8_t attempt = 0; attempt < 3 && selectedIndex < 0; ++attempt) {
-          const uint8_t count = dlnaDiscoverServers(3000);
-          Serial.printf("[DLNA][RESTORE] SSDP attempt %u: found %u server(s)\n",
-                        (unsigned)(attempt + 1), (unsigned)count);
-          for(uint8_t i = 0; i < count; ++i) {
-            const DlnaServer* candidate = dlnaServerAt(i);
-            if(!candidate) continue;
-            const bool match = state.serverUsn[0] && candidate->usn[0]
-              ? strcmp(candidate->usn, state.serverUsn) == 0
-              : state.serverLocation[0] && strcmp(candidate->location, state.serverLocation) == 0;
-            Serial.printf("[DLNA][RESTORE] candidate %u: USN='%s' LOCATION='%s' match=%u\n",
-                          (unsigned)i, candidate->usn, candidate->location, match ? 1U : 0U);
-            if(match) { selectedIndex = i; break; }
+        DlnaServer savedServer{};
+        strlcpy(savedServer.usn, state.serverUsn, sizeof(savedServer.usn));
+        strlcpy(savedServer.location, state.serverLocation, sizeof(savedServer.location));
+        Serial.println("[DLNA][RESTORE] trying saved server without SSDP");
+        if(dlnaSelectServerDirect(savedServer)) {
+          selectedIndex = 0;
+          Serial.println("[DLNA][RESTORE] saved server connected directly; SSDP skipped");
+        } else {
+          Serial.println("[DLNA][RESTORE] direct connection failed; falling back to SSDP discovery");
+          for(uint8_t attempt = 0; attempt < 3 && selectedIndex < 0; ++attempt) {
+            const uint8_t count = dlnaDiscoverServers(3000);
+            Serial.printf("[DLNA][RESTORE] SSDP fallback attempt %u: found %u server(s)\n",
+                          (unsigned)(attempt + 1), (unsigned)count);
+            for(uint8_t i = 0; i < count; ++i) {
+              const DlnaServer* candidate = dlnaServerAt(i);
+              if(!candidate) continue;
+              const bool match = state.serverUsn[0] && candidate->usn[0]
+                ? strcmp(candidate->usn, state.serverUsn) == 0
+                : state.serverLocation[0] && strcmp(candidate->location, state.serverLocation) == 0;
+              Serial.printf("[DLNA][RESTORE] candidate %u: USN='%s' LOCATION='%s' match=%u\n",
+                            (unsigned)i, candidate->usn, candidate->location, match ? 1U : 0U);
+              if(match) { selectedIndex = i; break; }
+            }
+            if(selectedIndex < 0 && attempt < 2) vTaskDelay(pdMS_TO_TICKS(1500));
           }
-          if(selectedIndex < 0 && attempt < 2) vTaskDelay(pdMS_TO_TICKS(1500));
-        }
-        if(selectedIndex < 0) {
-          Serial.println("[DLNA][RESTORE] abort: saved server not found after SSDP retries");
-          dlnaSendError("Nie odnaleziono zapisanego serwera DLNA");
-          break;
-        }
-        Serial.printf("[DLNA][RESTORE] selecting server index %d\n", selectedIndex);
-        if(!dlnaSelectServer((uint8_t)selectedIndex)) {
-          dlnaSendError("Nie można ponownie połączyć z zapisanym serwerem DLNA");
-          break;
+          if(selectedIndex < 0) {
+            Serial.println("[DLNA][RESTORE] abort: saved server not found after SSDP fallback retries");
+            dlnaSendError("Nie odnaleziono zapisanego serwera DLNA");
+            break;
+          }
+          Serial.printf("[DLNA][RESTORE] selecting SSDP server index %d\n", selectedIndex);
+          if(!dlnaSelectServer((uint8_t)selectedIndex)) {
+            dlnaSendError("Nie można ponownie połączyć z zapisanym serwerem DLNA");
+            break;
+          }
         }
         uint32_t trackCount = 0;
         Serial.printf("[DLNA][RESTORE] opening playlist objectId='%s'\n", state.playlistObjectId);
