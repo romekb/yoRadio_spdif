@@ -168,7 +168,7 @@ a{color:#e3d25f;text-decoration:none}
             nav=[{id:'0',title:'Root'}];
             browser.hidden=true;
             setStatus('Łączenie z '+(server.server||server.location)+'...');
-            send('dlnaselect',String(server.index));
+            sendBrowse('dlnaselect',String(server.index),'0',0,nav.slice());
           };
           servers.appendChild(button);
         });
