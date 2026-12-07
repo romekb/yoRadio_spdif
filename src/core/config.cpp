@@ -743,6 +743,12 @@ void Config::setDefaults() {
   store.timeSyncInterval = 60;    //min
   store.timeSyncIntervalRTC = 24; //hour
   store.weatherSyncInterval = 30; //min
+#if defined(USE_DLNA)
+  memset(store.dlnaServerUsn, 0, sizeof(store.dlnaServerUsn));
+  memset(store.dlnaServerLocation, 0, sizeof(store.dlnaServerLocation));
+  memset(store.dlnaPlaylistObjectId, 0, sizeof(store.dlnaPlaylistObjectId));
+  store.dlnaLastTrack = 1;
+#endif
   eepromWrite(EEPROM_START, store);
 }
 
