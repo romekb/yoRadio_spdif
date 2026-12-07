@@ -40,8 +40,6 @@ bool dlnaGetPlaylistTrack(uint32_t index, DlnaEntry& entry);
 bool dlnaFindPlayableTrack(uint32_t requestedTrack, uint32_t& playableTrack,
                            bool forceSearchDown = false);
 void dlnaMarkTrackPlaying(uint32_t track);
-// Fetch title from the containing Browse page when it is not cached.
-bool dlnaGetPlaylistTitle(uint32_t index, char* title, size_t titleSize);
 // Non-blocking cache-only accessor for display/UI tasks.
 bool dlnaGetCachedPlaylistTitle(uint32_t index, char* title, size_t titleSize);
 void dlnaClosePlaylist();
