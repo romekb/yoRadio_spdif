@@ -16,10 +16,12 @@
 #endif
 
 enum playerRequestType_e : uint8_t { PR_PLAY = 1, PR_STOP = 2, PR_PREV = 3, PR_NEXT = 4, PR_VOL = 5, PR_CHECKSD = 6, PR_VUTONUS = 7, PR_BURL = 8, PR_TOGGLE = 9 };
+enum playerRequestFlags_e : uint8_t { PRF_NONE = 0, PRF_DLNA_SEARCH_DOWN = 1 };
 struct playerRequestParams_t
 {
   playerRequestType_e type;
   int payload;
+  uint8_t flags;
 };
 
 enum plStatus_e : uint8_t{ PLAYING = 1, STOPPED = 2 };
