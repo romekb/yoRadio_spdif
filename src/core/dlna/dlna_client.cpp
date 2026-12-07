@@ -42,11 +42,13 @@ uint8_t DlnaClient::discover(DlnaServer* servers, uint8_t capacity, uint32_t tim
     "\r\n";
 
   if (!udp.beginPacket(DLNA_SSDP_ADDRESS, DLNA_SSDP_PORT)) {
+    Serial.println("[DLNA][SSDP] beginPacket failed");
     udp.stop();
     return 0;
   }
   udp.write(reinterpret_cast<const uint8_t*>(request), sizeof(request) - 1);
   if (!udp.endPacket()) {
+    Serial.println("[DLNA][SSDP] endPacket failed");
     udp.stop();
     return 0;
   }
@@ -167,13 +169,19 @@ String DlnaClient::resolveUrl(const String& descriptionUrl, const String& urlBas
 
 bool DlnaClient::resolveContentDirectory(const DlnaServer& server, String& controlUrl) {
   controlUrl = "";
-  if (!server.location[0]) return false;
+  if (!server.location[0]) {
+    Serial.println("[DLNA][DESC] empty server LOCATION");
+    return false;
+  }
 
   WiFiClient client;
   HTTPClient http;
   http.setConnectTimeout(3000);
   http.setTimeout(5000);
-  if (!http.begin(client, server.location)) return false;
+  if (!http.begin(client, server.location)) {
+    Serial.println("[DLNA][DESC] HTTP begin failed");
+    return false;
+  }
 
   int code = http.GET();
   if (code != HTTP_CODE_OK) {
@@ -184,6 +192,7 @@ bool DlnaClient::resolveContentDirectory(const DlnaServer& server, String& contr
 
   int contentLength = http.getSize();
   if (contentLength > (int)DLNA_DESCRIPTION_MAX_SIZE) {
+    Serial.printf("[DLNA][DESC] description too large: %d bytes\n", contentLength);
     http.end();
     return false;
   }
@@ -210,7 +219,11 @@ bool DlnaClient::resolveContentDirectory(const DlnaServer& server, String& contr
   }
 
   http.end();
-  if (tooLarge || !xml.length()) return false;
+  if (tooLarge || !xml.length()) {
+    Serial.printf("[DLNA][DESC] empty or oversized response; bytes=%u tooLarge=%u\n",
+                  (unsigned)xml.length(), tooLarge ? 1U : 0U);
+    return false;
+  }
   if (contentLength >= 0 && xml.length() != (size_t)contentLength) {
     Serial.println("[DLNA][DESC] Incomplete device description");
     return false;
@@ -496,7 +509,11 @@ void DlnaClient::freeBrowsePage(DlnaBrowsePage* page) {
 
 bool DlnaClient::browse(const String& controlUrl, const String& objectId,
                         uint32_t startingIndex, DlnaBrowsePage* page) {
-  if (!page || !controlUrl.length() || !objectId.length()) return false;
+  if (!page || !controlUrl.length() || !objectId.length()) {
+    Serial.printf("[DLNA][BROWSE] invalid arguments: page=%u controlURL=%u objectId='%s'\n",
+                  page ? 1U : 0U, controlUrl.length() ? 1U : 0U, objectId.c_str());
+    return false;
+  }
   memset(page, 0, sizeof(DlnaBrowsePage));
   page->startingIndex = startingIndex;
 
@@ -515,7 +532,10 @@ bool DlnaClient::browse(const String& controlUrl, const String& objectId,
   HTTPClient http;
   http.setConnectTimeout(4000);
   http.setTimeout(8000);
-  if (!http.begin(client, controlUrl)) return false;
+  if (!http.begin(client, controlUrl)) {
+    Serial.println("[DLNA][BROWSE] HTTP begin failed");
+    return false;
+  }
   http.addHeader("Content-Type", "text/xml; charset=\"utf-8\"");
   http.addHeader("SOAPACTION", "\"urn:schemas-upnp-org:service:ContentDirectory:1#Browse\"");
 
@@ -585,6 +605,8 @@ bool DlnaClient::browse(const String& controlUrl, const String& objectId,
   const char* resultStart = strstr(response, "<Result>");
   const char* resultEnd = resultStart ? strstr(resultStart + 8, "</Result>") : nullptr;
   if (!resultStart || !resultEnd || resultEnd < resultStart + 8) {
+    Serial.printf("[DLNA][BROWSE] missing/invalid Result XML; NumberReturned=%lu TotalMatches=%lu bytes=%u\n",
+                  (unsigned long)page->numberReturned, (unsigned long)page->totalMatches, (unsigned)used);
     free(response);
     return page->numberReturned == 0;
   }
