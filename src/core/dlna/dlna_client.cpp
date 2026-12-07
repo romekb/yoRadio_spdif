@@ -229,6 +229,18 @@ bool DlnaClient::resolveContentDirectory(const DlnaServer& server, String& contr
     return false;
   }
 
+  if (server.usn[0]) {
+    String expectedUdn(server.usn);
+    int separator = expectedUdn.indexOf("::");
+    if (separator >= 0) expectedUdn.remove(separator);
+    String actualUdn = extractTag(xml, "UDN");
+    if (!actualUdn.length() || !expectedUdn.equalsIgnoreCase(actualUdn)) {
+      Serial.printf("[DLNA][DESC] UDN mismatch: expected='%s' actual='%s'\n",
+                    expectedUdn.c_str(), actualUdn.c_str());
+      return false;
+    }
+  }
+
   String urlBase = extractTag(xml, "URLBase");
   const String serviceType = "urn:schemas-upnp-org:service:ContentDirectory:1";
   int servicePos = 0;
