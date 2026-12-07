@@ -9,7 +9,7 @@
 #define DLNA_MAX_SERVERS 8
 #endif
 #ifndef DLNA_PAGE_SIZE
-#define DLNA_PAGE_SIZE 50
+#define DLNA_PAGE_SIZE 100
 #endif
 
 struct DlnaServer {
