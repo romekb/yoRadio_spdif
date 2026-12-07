@@ -92,10 +92,8 @@ static void dlnaAppendJsonString(String& output, const char* value) {
 static void dlnaSendToClient(uint8_t clientId, const char* response) {
   const size_t length = response ? strlen(response) : 0;
   if(clientId) {
-    Serial.printf("[DLNA][WS] TX client=%u bytes=%u\n", (unsigned)clientId, (unsigned)length);
     websocket.text(clientId, response);
   } else {
-    Serial.printf("[DLNA][WS] TX broadcast bytes=%u\n", (unsigned)length);
     websocket.textAll(response);
   }
 }
@@ -146,8 +144,6 @@ static bool dlnaStopPlayerForSelection() {
 }
 
 static void dlnaSendListing(const char* objectId, uint32_t startingIndex, bool root, uint8_t clientId) {
-  Serial.printf("[DLNA][BROWSE] begin client=%u objectId='%s' offset=%lu root=%u\n",
-                (unsigned)clientId, objectId ? objectId : "", (unsigned long)startingIndex, root ? 1U : 0U);
   DlnaBrowsePage* page = dlnaCreateBrowsePage();
   if(!page) {
     dlnaSendError("Brak pamięci na stronę przeglądania", clientId);
@@ -187,9 +183,6 @@ static void dlnaSendListing(const char* objectId, uint32_t startingIndex, bool r
     response += "}";
   }
   response += "]}";
-  Serial.printf("[DLNA][BROWSE] complete client=%u objectId='%s' requested=%lu returned=%u total=%lu responseBytes=%u\n",
-                (unsigned)clientId, root ? "0" : objectId, (unsigned long)startingIndex,
-                (unsigned)page->numberReturned, (unsigned long)page->totalMatches, (unsigned)response.length());
   dlnaFreeBrowsePage(page);
   dlnaSendToClient(clientId, response.c_str());
 }
@@ -366,9 +359,6 @@ static void dlnaWorkerTask(void*) {
     if(xQueueReceive(s_dlnaQueue, &job, portMAX_DELAY) != pdTRUE) continue;
     if(job.type == DLNA_JOB_RESTORE)
       Serial.printf("[DLNA][RESTORE] worker dequeued; autoPlay=%u\n", job.autoPlay ? 1U : 0U);
-    else Serial.printf("[DLNA][WORKER] dequeued type=%u client=%u objectId='%s' offset=%lu\n",
-                       (unsigned)job.type, (unsigned)job.clientId, job.objectId,
-                       (unsigned long)job.startingIndex);
     switch(job.type) {
       case DLNA_JOB_DISCOVER:
         dlnaSendServers(job.clientId);
@@ -537,9 +527,6 @@ static bool dlnaQueueJob(const DlnaJob& job) {
       return false;
     }
   }
-  Serial.printf("[DLNA][WORKER] enqueue type=%u client=%u queued=%u\n",
-                (unsigned)job.type, (unsigned)job.clientId,
-                (unsigned)uxQueueMessagesWaiting(s_dlnaQueue));
   if(xQueueSend(s_dlnaQueue, &job, 0) != pdTRUE) {
     if(isRestore) { s_restorePending = false; Serial.println("[DLNA][RESTORE] queue send failed"); }
     dlnaSendError("Kolejka żądań DLNA jest pełna", job.clientId);
