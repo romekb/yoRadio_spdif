@@ -90,6 +90,8 @@ bool dlnaSelectServer(uint8_t index) {
     s_page = nullptr;
   }
   if (!s_servers || index >= s_serverCount) {
+    Serial.printf("[DLNA][SELECT] invalid server index=%u count=%u serversAllocated=%u\n",
+                  (unsigned)index, (unsigned)s_serverCount, s_servers ? 1U : 0U);
     if (s_pageMutex) xSemaphoreGive(s_pageMutex);
     return false;
   }
@@ -156,10 +158,26 @@ bool dlnaBrowseFolder(const char* objectId, DlnaBrowsePage* page, uint32_t start
 bool dlnaOpenPlaylist(const char* objectId, uint32_t& trackCount) {
   trackCount = 0;
   if (!s_pageMutex) s_pageMutex = xSemaphoreCreateMutex();
-  if (!s_pageMutex || xSemaphoreTake(s_pageMutex, portMAX_DELAY) != pdTRUE) return false;
-  if (!s_serverSelected || !objectId || !objectId[0]) { xSemaphoreGive(s_pageMutex); return false; }
+  if (!s_pageMutex) {
+    Serial.println("[DLNA][PLAYLIST] mutex creation failed");
+    return false;
+  }
+  if (xSemaphoreTake(s_pageMutex, portMAX_DELAY) != pdTRUE) {
+    Serial.println("[DLNA][PLAYLIST] mutex acquisition failed");
+    return false;
+  }
+  if (!s_serverSelected || !objectId || !objectId[0]) {
+    Serial.printf("[DLNA][PLAYLIST] invalid open state: serverSelected=%u objectId='%s'\n",
+                  s_serverSelected ? 1U : 0U, objectId ? objectId : "(null)");
+    xSemaphoreGive(s_pageMutex);
+    return false;
+  }
   if (!s_page) s_page = s_client.createBrowsePage();
-  if (!s_page) { xSemaphoreGive(s_pageMutex); return false; }
+  if (!s_page) {
+    Serial.println("[DLNA][PLAYLIST] browse page allocation failed");
+    xSemaphoreGive(s_pageMutex);
+    return false;
+  }
 
   Serial.printf("[DLNA][PLAYLIST] Browse start objectId='%s'\n", objectId);
   if (!s_client.browse(s_controlUrl, objectId, 0, s_page)) {
