@@ -34,14 +34,16 @@ void dlnaSaveResumeServer(const DlnaServer& server) {
   config.saveValue(config.store.dlnaServerLocation, server.location, sizeof(config.store.dlnaServerLocation), false);
   // A playlist object ID is scoped to its server; invalidate the old one.
   config.saveValue(config.store.dlnaPlaylistObjectId, "", sizeof(config.store.dlnaPlaylistObjectId), false);
-  config.saveValue(&config.store.dlnaLastTrack, (uint16_t)1);
+  config.saveValue(&config.store.dlnaLastTrack, (uint16_t)1, false);
+  EEPROM.commit();
 }
 
 void dlnaSaveResumePlaylist(const char* objectId, uint16_t track) {
   config.saveValue(config.store.dlnaPlaylistObjectId,
                    objectId && objectId[0] ? objectId : "",
                    sizeof(config.store.dlnaPlaylistObjectId), false);
-  config.saveValue(&config.store.dlnaLastTrack, (uint16_t)(track ? track : 1));
+  config.saveValue(&config.store.dlnaLastTrack, (uint16_t)(track ? track : 1), false);
+  EEPROM.commit();
 }
 
 void dlnaSaveResumeTrack(uint16_t track) {
