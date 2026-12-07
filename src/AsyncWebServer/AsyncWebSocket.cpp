@@ -324,37 +324,51 @@ AsyncWebSocketBasicMessage::~AsyncWebSocketBasicMessage() {
 
  void AsyncWebSocketBasicMessage::ack(size_t len, uint32_t time)  {
    (void)time;
+  const size_t ackBefore = _acked;
   _acked += len;
   if(_sent == _len && _acked == _ack){
     _status = WS_MSG_SENT;
   }
+  WSDBG("BASIC ACK len=%u total=%u sent=%u ack=%u acked=%u->%u status=%u\\n",
+        (unsigned)len, (unsigned)_len, (unsigned)_sent, (unsigned)_ack,
+        (unsigned)ackBefore, (unsigned)_acked, (unsigned)_status);
 }
  size_t AsyncWebSocketBasicMessage::send(AsyncClient *client)  {
-  if(_status != WS_MSG_SENDING)
+  if(_status != WS_MSG_SENDING) {
+    WSDBG("BASIC SEND skip=status status=%u\\n", (unsigned)_status);
     return 0;
+  }
   if(_acked < _ack){
+    WSDBG("BASIC SEND blocked total=%u sent=%u ack=%u acked=%u deficit=%u\\n",
+          (unsigned)_len, (unsigned)_sent, (unsigned)_ack, (unsigned)_acked,
+          (unsigned)(_ack - _acked));
     return 0;
   }
   if(_sent == _len){
     if(_acked == _ack)
       _status = WS_MSG_SENT;
+    WSDBG("BASIC SEND end total=%u sent=%u ack=%u acked=%u status=%u\\n",
+          (unsigned)_len, (unsigned)_sent, (unsigned)_ack, (unsigned)_acked,
+          (unsigned)_status);
     return 0;
   }
   if(_sent > _len){
       _status = WS_MSG_ERROR;
+      WSDBG("BASIC SEND ERROR total=%u sent=%u ack=%u acked=%u\\n",
+            (unsigned)_len, (unsigned)_sent, (unsigned)_ack, (unsigned)_acked);
       return 0;
   }
 
+  const size_t sentBefore = _sent;
+  const size_t ackBefore = _ack;
   size_t toSend = _len - _sent;
   size_t window = webSocketSendFrameWindow(client);
-
   if(window < toSend) {
       toSend = window;
   }
 
   _sent += toSend;
   _ack += toSend + ((toSend < 126)?2:4) + (_mask * 4);
-
   bool final = (_sent == _len);
   uint8_t* dPtr = (uint8_t*)(_data + (_sent - toSend));
   uint8_t opCode = (toSend && _sent == toSend)?_opcode:(uint8_t)WS_CONTINUATION;
@@ -365,6 +379,10 @@ AsyncWebSocketBasicMessage::~AsyncWebSocketBasicMessage() {
       _sent -= (toSend - sent);
       _ack -= (toSend - sent);
   }
+  WSDBG("BASIC SEND total=%u window=%u requested=%u returned=%u sent=%u->%u ack=%u->%u acked=%u final=%u status=%u\\n",
+        (unsigned)_len, (unsigned)window, (unsigned)toSend, (unsigned)sent,
+        (unsigned)sentBefore, (unsigned)_sent, (unsigned)ackBefore, (unsigned)_ack,
+        (unsigned)_acked, final ? 1U : 0U, (unsigned)_status);
   return sent;
 }
 
