@@ -248,7 +248,9 @@ bool dlnaFindPlayableTrack(uint32_t requestedTrack, uint32_t& playableTrack) {
   }
 
   // With no previously playing item (initial restore), default to searching up.
-  const bool searchUp = !s_currentTrack || requestedTrack >= s_currentTrack;
+  // Prev from position 1 wraps to the last item and must continue downward.
+  const bool prevWrap = s_currentTrack == 1 && requestedTrack == s_playlistTrackCount;
+  const bool searchUp = !s_currentTrack || (!prevWrap && requestedTrack >= s_currentTrack);
   uint32_t index = requestedTrack - 1;
   for (uint32_t checked = 0; checked < s_playlistTrackCount; ++checked) {
     const uint32_t pageStart = (index / DLNA_PAGE_SIZE) * DLNA_PAGE_SIZE;
