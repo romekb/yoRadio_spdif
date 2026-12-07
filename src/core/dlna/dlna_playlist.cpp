@@ -94,7 +94,10 @@ bool dlnaSelectServer(uint8_t index) {
     return false;
   }
 
+  Serial.printf("[DLNA][SELECT] resolving server index=%u location='%s' usn='%s'\n",
+                (unsigned)index, s_servers[index].location, s_servers[index].usn);
   if (!s_client.resolveContentDirectory(s_servers[index], s_controlUrl)) {
+    Serial.println("[DLNA][SELECT] resolveContentDirectory failed");
     s_controlUrl = "";
     if (s_pageMutex) xSemaphoreGive(s_pageMutex);
     return false;
@@ -109,6 +112,7 @@ bool dlnaSelectServer(uint8_t index) {
   }
 
   s_serverSelected = true;
+  Serial.printf("[DLNA][SELECT] server selected; controlURL='%s'\n", s_controlUrl.c_str());
   if (s_pageMutex) xSemaphoreGive(s_pageMutex);
   return true;
 }
@@ -157,8 +161,19 @@ bool dlnaOpenPlaylist(const char* objectId, uint32_t& trackCount) {
   if (!s_page) s_page = s_client.createBrowsePage();
   if (!s_page) { xSemaphoreGive(s_pageMutex); return false; }
 
-  if (!s_client.browse(s_controlUrl, objectId, 0, s_page)) { xSemaphoreGive(s_pageMutex); return false; }
-  if (!s_page->numberReturned || !s_page->count) { xSemaphoreGive(s_pageMutex); return false; }
+  Serial.printf("[DLNA][PLAYLIST] Browse start objectId='%s'\n", objectId);
+  if (!s_client.browse(s_controlUrl, objectId, 0, s_page)) {
+    Serial.println("[DLNA][PLAYLIST] Browse failed");
+    xSemaphoreGive(s_pageMutex);
+    return false;
+  }
+  if (!s_page->numberReturned || !s_page->count) {
+    Serial.printf("[DLNA][PLAYLIST] empty Browse result: numberReturned=%lu parsed=%u total=%lu\n",
+                  (unsigned long)s_page->numberReturned, (unsigned)s_page->count,
+                  (unsigned long)s_page->totalMatches);
+    xSemaphoreGive(s_pageMutex);
+    return false;
+  }
 
   // Preserve the server's complete object order. Containers and unsupported
   // resources remain in the playlist index and are skipped only at playback.
