@@ -111,9 +111,7 @@ void setup() {
     initControls();
     display.putRequest(DSP_START);
     while(!display.ready()) delay(10);
-#if defined(USE_DLNA)
-  Serial.println("[DLNA][BOOT] display ready; startup restore stage");
-#endif    return;
+    return;
   }
   if(SDC_CS!=255) {
     display.putRequest(WAITFORSD, 0);
@@ -130,6 +128,9 @@ void setup() {
   initControls();
   display.putRequest(DSP_START);
   while(!display.ready()) delay(10);
+#if defined(USE_DLNA)
+  Serial.println("[DLNA][BOOT] display ready; startup restore stage");
+#endif
 #if defined(USE_DLNA)
   if(config.getMode()==PM_DLNA) {
     const bool autoPlay = config.store.smartstart == 1;
