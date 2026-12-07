@@ -41,6 +41,7 @@ struct DlnaJob {
 
 static QueueHandle_t s_dlnaQueue = nullptr;
 static TaskHandle_t s_dlnaTask = nullptr;
+static volatile bool s_restorePending = false;
 
 // Track-scoped flag: ID3v2 title always takes precedence over the ID3v1 fallback.
 static volatile uint16_t s_metadataTrack = 0;
@@ -392,6 +393,15 @@ static void dlnaWorkerTask(void*) {
         break;
       }
       case DLNA_JOB_RESTORE: {
+        if(config.getMode() != PM_DLNA) {
+          Serial.printf("[DLNA][RESTORE] skipped: current mode=%u is not DLNA\n", (unsigned)config.getMode());
+          break;
+        }
+        if(dlnaServerSelected() && dlnaPlaylistTrackCount() > 0) {
+          Serial.printf("[DLNA][RESTORE] skipped: server and playlist already loaded (%lu tracks)\n",
+                        (unsigned long)dlnaPlaylistTrackCount());
+          break;
+        }
         Serial.printf("[DLNA][RESTORE] begin; autoPlay=%u\n", job.autoPlay ? 1U : 0U);
         DlnaResumeState state{};
         dlnaLoadResumeState(state);
@@ -460,16 +470,29 @@ static void dlnaWorkerTask(void*) {
       default:
         break;
     }
+    if(job.type == DLNA_JOB_RESTORE) s_restorePending = false;
   }
 }
 
 static bool dlnaQueueJob(const DlnaJob& job) {
   const bool isRestore = job.type == DLNA_JOB_RESTORE;
-  if(isRestore) Serial.printf("[DLNA][RESTORE] enqueue requested; autoPlay=%u\n", job.autoPlay ? 1U : 0U);
+  if(isRestore) {
+    Serial.printf("[DLNA][RESTORE] enqueue requested; autoPlay=%u\n", job.autoPlay ? 1U : 0U);
+    if(dlnaServerSelected() && dlnaPlaylistTrackCount() > 0) {
+      Serial.printf("[DLNA][RESTORE] enqueue skipped: already loaded (%lu tracks)\n",
+                    (unsigned long)dlnaPlaylistTrackCount());
+      return true;
+    }
+    if(s_restorePending) {
+      Serial.println("[DLNA][RESTORE] enqueue skipped: restore already pending");
+      return true;
+    }
+    s_restorePending = true;
+  }
   if(!s_dlnaQueue) {
     s_dlnaQueue = xQueueCreate(DLNA_WORKER_QUEUE_LENGTH, sizeof(DlnaJob));
     if(!s_dlnaQueue) {
-      if(isRestore) Serial.println("[DLNA][RESTORE] queue creation failed");
+      if(isRestore) { s_restorePending = false; Serial.println("[DLNA][RESTORE] queue creation failed"); }
       dlnaSendError("Nie można utworzyć kolejki DLNA");
       return false;
     }
@@ -477,7 +500,7 @@ static bool dlnaQueueJob(const DlnaJob& job) {
   if(!s_dlnaTask) {
     if(xTaskCreate(dlnaWorkerTask, "dlna_worker", DLNA_WORKER_STACK,
                    nullptr, 1, &s_dlnaTask) != pdPASS) {
-      if(isRestore) Serial.println("[DLNA][RESTORE] task creation failed");
+      if(isRestore) { s_restorePending = false; Serial.println("[DLNA][RESTORE] task creation failed"); }
       vQueueDelete(s_dlnaQueue);
       s_dlnaQueue = nullptr;
       dlnaSendError("Nie można utworzyć zadania DLNA");
@@ -485,7 +508,7 @@ static bool dlnaQueueJob(const DlnaJob& job) {
     }
   }
   if(xQueueSend(s_dlnaQueue, &job, 0) != pdTRUE) {
-    if(isRestore) Serial.println("[DLNA][RESTORE] queue send failed");
+    if(isRestore) { s_restorePending = false; Serial.println("[DLNA][RESTORE] queue send failed"); }
     dlnaSendError("Kolejka żądań DLNA jest pełna");
     return false;
   }
