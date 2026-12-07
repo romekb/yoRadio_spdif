@@ -35,6 +35,7 @@ struct DlnaJob {
   uint32_t fileSize;
   uint16_t track;
   bool autoPlay;
+  uint8_t clientId;
   char objectId[128];
   char url[512];
 };
@@ -88,16 +89,21 @@ static void dlnaAppendJsonString(String& output, const char* value) {
   output += '"';
 }
 
-static void dlnaSendError(const char* message) {
+static void dlnaSendToClient(uint8_t clientId, const char* response) {
+  if(clientId) websocket.text(clientId, response);
+  else websocket.textAll(response);
+}
+
+static void dlnaSendError(const char* message, uint8_t clientId = 0) {
   String response;
   response.reserve(160);
   response = "{\"dlna_event\":\"error\",\"message\":";
   dlnaAppendJsonString(response, message);
   response += "}";
-  websocket.textAll(response.c_str());
+  dlnaSendToClient(clientId, response.c_str());
 }
 
-static void dlnaSendServers() {
+static void dlnaSendServers(uint8_t clientId) {
   const uint8_t count = dlnaDiscoverServers(3000);
   String response;
   response.reserve(256 + count * 320);
@@ -119,7 +125,7 @@ static void dlnaSendServers() {
     response += "}";
   }
   response += "]}";
-  websocket.textAll(response.c_str());
+  dlnaSendToClient(clientId, response.c_str());
 }
 
 static bool dlnaStopPlayerForSelection() {
@@ -133,10 +139,10 @@ static bool dlnaStopPlayerForSelection() {
   return !player.isRunning() && player.status() != PLAYING;
 }
 
-static void dlnaSendListing(const char* objectId, uint32_t startingIndex, bool root) {
+static void dlnaSendListing(const char* objectId, uint32_t startingIndex, bool root, uint8_t clientId) {
   DlnaBrowsePage* page = dlnaCreateBrowsePage();
   if(!page) {
-    dlnaSendError("Brak pamięci na stronę przeglądania");
+    dlnaSendError("Brak pamięci na stronę przeglądania", clientId);
     return;
   }
 
@@ -144,7 +150,7 @@ static void dlnaSendListing(const char* objectId, uint32_t startingIndex, bool r
                        : dlnaBrowseFolder(objectId, page, startingIndex);
   if(!ok) {
     dlnaFreeBrowsePage(page);
-    dlnaSendError("Błąd zapytania Browse DLNA");
+    dlnaSendError("Błąd zapytania Browse DLNA", clientId);
     return;
   }
 
@@ -174,7 +180,7 @@ static void dlnaSendListing(const char* objectId, uint32_t startingIndex, bool r
   }
   response += "]}";
   dlnaFreeBrowsePage(page);
-  websocket.textAll(response.c_str());
+  dlnaSendToClient(clientId, response.c_str());
 }
 
 
@@ -351,36 +357,36 @@ static void dlnaWorkerTask(void*) {
       Serial.printf("[DLNA][RESTORE] worker dequeued; autoPlay=%u\n", job.autoPlay ? 1U : 0U);
     switch(job.type) {
       case DLNA_JOB_DISCOVER:
-        dlnaSendServers();
+        dlnaSendServers(job.clientId);
         break;
       case DLNA_JOB_SELECT:
         if(!dlnaStopPlayerForSelection()) {
-          dlnaSendError("Nie udało się zatrzymać odtwarzacza przed wyborem serwera");
+          dlnaSendError("Nie udało się zatrzymać odtwarzacza przed wyborem serwera", job.clientId);
         } else if(!dlnaSelectServer(job.serverIndex)) {
-          dlnaSendError("Nie można wybrać serwera DLNA");
+          dlnaSendError("Nie można wybrać serwera DLNA", job.clientId);
         } else {
           const DlnaServer* selected = dlnaServerAt(job.serverIndex);
           if(selected) dlnaSaveResumeServer(*selected);
-          dlnaSendListing("0", 0, true);
+          dlnaSendListing("0", 0, true, job.clientId);
         }
         break;
       case DLNA_JOB_ROOT:
-        dlnaSendListing("0", job.startingIndex, true);
+        dlnaSendListing("0", job.startingIndex, true, job.clientId);
         break;
       case DLNA_JOB_FOLDER:
-        dlnaSendListing(job.objectId, job.startingIndex, false);
+        dlnaSendListing(job.objectId, job.startingIndex, false, job.clientId);
         break;
       case DLNA_JOB_ID3V1:
         dlnaReadId3V1(job);
         break;
       case DLNA_JOB_OPEN: {
         if(!dlnaStopPlayerForSelection()) {
-          dlnaSendError("Nie udało się zatrzymać odtwarzacza przed otwarciem playlisty");
+          dlnaSendError("Nie udało się zatrzymać odtwarzacza przed otwarciem playlisty", job.clientId);
           break;
         }
         uint32_t trackCount = 0;
         if(!dlnaOpenPlaylist(job.objectId, trackCount)) {
-          dlnaSendError("Folder jest pusty albo nie można odczytać jego zawartości DLNA");
+          dlnaSendError("Folder jest pusty albo nie można odczytać jego zawartości DLNA", job.clientId);
           break;
         }
         config.lastStation(1);
@@ -388,7 +394,7 @@ static void dlnaWorkerTask(void*) {
         String response = "{\"dlna_event\":\"playlist\",\"tracks\":";
         response += String(trackCount);
         response += "}";
-        websocket.textAll(response.c_str());
+        dlnaSendToClient(job.clientId, response.c_str());
         player.sendCommand({PR_PLAY, 1});
         break;
       }
@@ -519,46 +525,51 @@ static bool dlnaQueueJob(const DlnaJob& job) {
   }
   if(xQueueSend(s_dlnaQueue, &job, 0) != pdTRUE) {
     if(isRestore) { s_restorePending = false; Serial.println("[DLNA][RESTORE] queue send failed"); }
-    dlnaSendError("Kolejka żądań DLNA jest pełna");
+    dlnaSendError("Kolejka żądań DLNA jest pełna", job.clientId);
     return false;
   }
   if(isRestore) Serial.println("[DLNA][RESTORE] job accepted by worker queue");
   return true;
 }
 
-bool dlnaWorkerDiscover() {
+bool dlnaWorkerDiscover(uint8_t clientId) {
   DlnaJob job{};
   job.type = DLNA_JOB_DISCOVER;
+  job.clientId = clientId;
   return dlnaQueueJob(job);
 }
 
-bool dlnaWorkerSelectServer(uint8_t index) {
+bool dlnaWorkerSelectServer(uint8_t index, uint8_t clientId) {
   DlnaJob job{};
   job.type = DLNA_JOB_SELECT;
   job.serverIndex = index;
+  job.clientId = clientId;
   return dlnaQueueJob(job);
 }
 
-bool dlnaWorkerBrowseRoot(uint32_t startingIndex) {
+bool dlnaWorkerBrowseRoot(uint32_t startingIndex, uint8_t clientId) {
   DlnaJob job{};
   job.type = DLNA_JOB_ROOT;
   job.startingIndex = startingIndex;
+  job.clientId = clientId;
   return dlnaQueueJob(job);
 }
 
-bool dlnaWorkerBrowseFolder(const char* objectId, uint32_t startingIndex) {
+bool dlnaWorkerBrowseFolder(const char* objectId, uint32_t startingIndex, uint8_t clientId) {
   if(!objectId || !objectId[0] || strlen(objectId) >= sizeof(DlnaJob::objectId)) return false;
   DlnaJob job{};
   job.type = DLNA_JOB_FOLDER;
   job.startingIndex = startingIndex;
+  job.clientId = clientId;
   strlcpy(job.objectId, objectId, sizeof(job.objectId));
   return dlnaQueueJob(job);
 }
 
-bool dlnaWorkerOpenPlaylist(const char* objectId) {
+bool dlnaWorkerOpenPlaylist(const char* objectId, uint8_t clientId) {
   if(!objectId || !objectId[0] || strlen(objectId) >= sizeof(DlnaJob::objectId)) return false;
   DlnaJob job{};
   job.type = DLNA_JOB_OPEN;
+  job.clientId = clientId;
   strlcpy(job.objectId, objectId, sizeof(job.objectId));
   return dlnaQueueJob(job);
 }
