@@ -90,7 +90,6 @@ static void dlnaAppendJsonString(String& output, const char* value) {
 }
 
 static void dlnaSendToClient(uint8_t clientId, const char* response) {
-  const size_t length = response ? strlen(response) : 0;
   if(clientId) {
     websocket.text(clientId, response);
   } else {
