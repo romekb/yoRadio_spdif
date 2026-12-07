@@ -161,6 +161,13 @@ void Player::loop() {
         if (requestP.payload>0) config.setLastStation(stationId);
 #if defined(USE_DLNA)
         if (config.getMode()==PM_DLNA && stationId) {
+          // Close the previous HTTP audio stream before a synchronous Browse
+          // request. Keeping it open can stall the NAS response for several seconds.
+          if (_status == PLAYING) {
+            stopSong();
+            setOutputPins(false);
+            _status = STOPPED;
+          }
           uint32_t playableTrack = 0;
           if (!dlnaFindPlayableTrack(stationId, playableTrack,
                                      (requestP.flags & PRF_DLNA_SEARCH_DOWN) != 0)) {
