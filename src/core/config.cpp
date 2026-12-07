@@ -174,6 +174,7 @@ void Config::_setupVersion(){
       saveValue(&store.timeSyncInterval, (uint16_t)60);    //min
       saveValue(&store.timeSyncIntervalRTC, (uint16_t)24); //hours
       saveValue(&store.weatherSyncInterval, (uint16_t)30); // min
+      break;
     case 5:
       // New persistent DLNA state fields were appended to config_t.
       memset(store.dlnaServerUsn, 0, sizeof(store.dlnaServerUsn));
