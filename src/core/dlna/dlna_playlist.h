@@ -20,6 +20,7 @@ uint8_t dlnaDiscoverServers(uint32_t timeoutMs = 3000);
 uint8_t dlnaServerCount();
 const DlnaServer* dlnaServerAt(uint8_t index);
 bool dlnaSelectServer(uint8_t index);
+bool dlnaSelectServerDirect(const DlnaServer& server);
 void dlnaDisconnectServer();
 bool dlnaServerSelected();
 
