@@ -336,7 +336,8 @@ static int dlnaResourceScore(const String& protocolInfo, const String& url) {
 
   if (p.indexOf("http-get") < 0 && !u.startsWith("http://") && !u.startsWith("https://")) return -1;
   if (mime == "audio/mpeg" || u.endsWith(".mp3")) return 100;
-  if (mime == "audio/aac" || mime == "audio/mp4" || mime == "audio/vnd.dlna.adts" ||
+  if (mime == "audio/aac" || mime == "audio/aacp" || mime == "audio/x-aac" ||
+      mime == "audio/mp4" || mime == "audio/x-m4a" || mime == "audio/vnd.dlna.adts" ||
       u.endsWith(".aac") || u.endsWith(".m4a")) return 90;
   if (mime == "audio/flac" || mime == "audio/x-flac" || u.endsWith(".flac")) return 85;
   if (mime == "audio/ogg" || mime == "application/ogg" || u.endsWith(".ogg") || u.endsWith(".oga")) return 80;
