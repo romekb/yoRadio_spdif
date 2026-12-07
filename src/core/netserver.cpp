@@ -108,15 +108,30 @@ a{color:#e3d25f;text-decoration:none}
   const next=document.getElementById('next');
   const pageInfo=document.getElementById('pageInfo');
   let ws=null, nav=[{id:'0',title:'Root'}], currentStart=0, currentReturned=0, currentTotal=0, choosingServer=false;
+  let busy=false, pending=null, pendingNav=null;
   function setStatus(s){status.textContent=s;}
-  function send(command,value){if(ws&&ws.readyState===1)ws.send(command+'='+value);}
+  function setBusy(value){
+    busy=value;
+    document.querySelectorAll('button').forEach(function(button){button.disabled=busy;});
+  }
+  function sendSimple(command,value){
+    if(busy||!ws||ws.readyState!==1)return false;
+    pending={command:command};pendingNav=null;setBusy(true);
+    ws.send(command+'='+value);return true;
+  }
+  function sendBrowse(command,value,objectId,offset,nextNav){
+    if(busy||!ws||ws.readyState!==1)return false;
+    pending={command:command,objectId:String(objectId),startingIndex:offset};
+    pendingNav=nextNav||nav.slice();setBusy(true);
+    ws.send(command+'='+value);return true;
+  }
   function connect(){
     const scheme=location.protocol==='https:'?'wss://':'ws://';
     ws=new WebSocket(scheme+location.host+'/ws');
     ws.onopen=function(){
       if(typeof yoDlnaMode!=='undefined' && yoDlnaMode==='modedlna'){
         setStatus('Połączono. Wyszukiwanie serwerów DLNA...');
-        send('dlnadiscover','1');
+        sendSimple('dlnadiscover','1');
       }else{
         setStatus('Przełącz radio w tryb DLNA, a następnie wyszukaj serwery.');
       }
@@ -126,14 +141,18 @@ a{color:#e3d25f;text-decoration:none}
     ws.onmessage=function(event){
       let data;try{data=JSON.parse(event.data);}catch(e){return;}
       if(!data.dlna_event)return;
-      if(data.dlna_event==='error'){setStatus(data.message||'Błąd DLNA');return;}
+      if(data.dlna_event==='error'){
+        pending=null;pendingNav=null;setBusy(false);
+        setStatus(data.message||'Błąd DLNA');return;
+      }
       if(data.dlna_event==='servers'){
+        pending=null;pendingNav=null;setBusy(false);
         servers.innerHTML='';
         if(data.selected && !choosingServer){
           servers.style.display='none';
           document.getElementById('discover').textContent='Zmień serwer';
           nav=[{id:'0',title:'Root'}];
-          send('dlnaroot','1');
+          sendBrowse('dlnaroot','1','0',0,nav.slice());
           setStatus('Używam ostatnio wybranego serwera DLNA.');
           return;
         }
@@ -154,6 +173,11 @@ a{color:#e3d25f;text-decoration:none}
           servers.appendChild(button);
         });
       }else if(data.dlna_event==='listing'){
+        if(!pending || !pending.objectId ||
+           pending.objectId!==String(data.objectId) ||
+           pending.startingIndex!==(data.startingIndex||0)) return;
+        nav=pendingNav||nav;
+        pending=null;pendingNav=null;setBusy(false);
         currentStart=data.startingIndex||0;
         currentReturned=data.numberReturned||0;
         currentTotal=data.totalMatches||0;
@@ -172,7 +196,10 @@ a{color:#e3d25f;text-decoration:none}
             row.appendChild(name);
             if(entry.container){
               const open=document.createElement('button');open.textContent='Otwórz';
-              open.onclick=function(){nav.push({id:entry.id,title:entry.title});send('dlnabrowse',entry.id);};
+              open.onclick=function(){
+                const nextNav=nav.concat([{id:entry.id,title:entry.title}]);
+                sendBrowse('dlnabrowse',entry.id,entry.id,0,nextNav);
+              };
               row.appendChild(open);
             }else{
               const type=document.createElement('span');type.className='muted';type.textContent=entry.mime||'audio';
@@ -186,27 +213,31 @@ a{color:#e3d25f;text-decoration:none}
         next.disabled=currentStart+currentReturned>=currentTotal||currentReturned===0;
         setStatus('Wczytano zawartość katalogu.');
       }else if(data.dlna_event==='playlist'){
+        pending=null;pendingNav=null;setBusy(false);
         setStatus('Otworzono playlistę: '+data.tracks+' utworów. Rozpoczynam odtwarzanie.');
       }
     };
   }
-  document.getElementById('discover').onclick=function(){choosingServer=true;browser.hidden=true;servers.style.display='block';send('dlnadiscover','1');setStatus('Wyszukiwanie serwerów DLNA...');};
-  backButton.onclick=function(){
-    if(nav.length<=1)return;
-    nav.pop();
-    const current=nav[nav.length-1];
-    if(current.id==='0')send('dlnaroot','1');else send('dlnabrowse',current.id);
+  document.getElementById('discover').onclick=function(){
+    choosingServer=true;browser.hidden=true;servers.style.display='block';
+    sendSimple('dlnadiscover','1');setStatus('Wyszukiwanie serwerów DLNA...');
   };
-  playFolder.onclick=function(){if(nav.length>1)send('dlnaopen',nav[nav.length-1].id);};
+  backButton.onclick=function(){
+    if(busy||nav.length<=1)return;
+    const nextNav=nav.slice(0,-1),current=nextNav[nextNav.length-1];
+    if(current.id==='0')sendBrowse('dlnaroot','1','0',0,nextNav);
+    else sendBrowse('dlnabrowse',current.id,current.id,0,nextNav);
+  };
+  playFolder.onclick=function(){if(!busy&&nav.length>1)sendSimple('dlnaopen',nav[nav.length-1].id);};
   previous.onclick=function(){
-    const offset=Math.max(0,currentStart-50);
-    const id=nav[nav.length-1].id;
-    send('dlnapage',id+'|'+offset);
+    if(busy)return;
+    const offset=Math.max(0,currentStart-100),id=nav[nav.length-1].id;
+    sendBrowse('dlnapage',id+'|'+offset,id,offset,nav.slice());
   };
   next.onclick=function(){
-    const offset=currentStart+currentReturned;
-    const id=nav[nav.length-1].id;
-    send('dlnapage',id+'|'+offset);
+    if(busy)return;
+    const offset=currentStart+currentReturned,id=nav[nav.length-1].id;
+    sendBrowse('dlnapage',id+'|'+offset,id,offset,nav.slice());
   };
   connect();
 })();
