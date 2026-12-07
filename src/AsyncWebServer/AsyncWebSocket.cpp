@@ -115,8 +115,11 @@ size_t webSocketSendFrame(AsyncClient *client, bool final, uint8_t opcode, bool 
     }
   }
   if(!client->send()){
-    //os_printf("error sending frame: %lu\n", headLen+len);
-    return 0;
+    // The complete WebSocket frame is already queued by client->add().
+    // _tcp_output() may fail temporarily without discarding queued TCP data.
+    // Report the payload as accepted so BasicMessage keeps its ACK accounting.
+    WSDBG("FRAME output pending bytes=%u header=%u\\n",
+          (unsigned)(headLen + len), (unsigned)headLen);
   }
   return len;
 }
