@@ -161,6 +161,13 @@ void Player::loop() {
         if (requestP.payload>0) config.setLastStation(stationId);
 #if defined(USE_DLNA)
         if (config.getMode()==PM_DLNA && stationId) {
+          // Fully close the previous HTTP stream before the synchronous Browse.
+          // stopSong() only stops playback; setDefaults() also closes _client.
+          if (_status == PLAYING) {
+            setDefaults();
+            setOutputPins(false);
+            _status = STOPPED;
+          }
           uint32_t playableTrack = 0;
           if (!dlnaFindPlayableTrack(stationId, playableTrack,
                                      (requestP.flags & PRF_DLNA_SEARCH_DOWN) != 0)) {
