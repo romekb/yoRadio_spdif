@@ -281,6 +281,35 @@ void dlnaMarkTrackPlaying(uint32_t track) {
   s_currentTrack = track;
 }
 
+bool dlnaGetPlaylistTitle(uint32_t index, char* title, size_t titleSize) {
+  if (!title || !titleSize) return false;
+  if (!s_pageMutex) s_pageMutex = xSemaphoreCreateMutex();
+  if (!s_pageMutex || xSemaphoreTake(s_pageMutex, portMAX_DELAY) != pdTRUE) return false;
+  if (!s_serverSelected || !s_playlistObjectId.length() || !s_page ||
+      index >= s_playlistTrackCount) {
+    xSemaphoreGive(s_pageMutex);
+    return false;
+  }
+
+  const uint32_t pageStart = (index / DLNA_PAGE_SIZE) * DLNA_PAGE_SIZE;
+  if (s_pageStart != pageStart) {
+    if (!s_client.browse(s_controlUrl, s_playlistObjectId, pageStart, s_page)) {
+      xSemaphoreGive(s_pageMutex);
+      return false;
+    }
+    s_pageStart = pageStart;
+  }
+
+  const uint32_t offset = index - s_pageStart;
+  if (offset >= s_page->count) {
+    xSemaphoreGive(s_pageMutex);
+    return false;
+  }
+  strlcpy(title, s_page->entries[offset].title, titleSize);
+  xSemaphoreGive(s_pageMutex);
+  return true;
+}
+
 bool dlnaGetCachedPlaylistTitle(uint32_t index, char* title, size_t titleSize) {
   if (!title || !titleSize || !s_pageMutex ||
       xSemaphoreTake(s_pageMutex, 0) != pdTRUE) return false;
