@@ -895,7 +895,7 @@ char * Config::stationByNum(uint16_t num){
   if(getMode()==PM_DLNA) {
     char title[160] = {0};
     memset(_stationBuf, 0, sizeof(_stationBuf));
-    if(num && dlnaGetCachedPlaylistTitle((uint32_t)num-1, title, sizeof(title))) {
+    if(num && dlnaGetPlaylistTitle((uint32_t)num-1, title, sizeof(title))) {
       strlcpy(_stationBuf, title, sizeof(_stationBuf));
     } else sprintf(_stationBuf, "...", num);
     return _stationBuf;
