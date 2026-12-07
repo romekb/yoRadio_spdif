@@ -216,7 +216,7 @@ void Config::changeMode(int newmode){
   }
 
   if(targetSD && !sdman.ready) {
-    if(SDC_CS==255 || !sdman.start()){
+    if(SDC_CS==255 || !sdman.start(false)){
       Serial.println("##[ERROR]#\tSD Not Found");
       sdman.stop();
 #if defined(USE_DLNA)
