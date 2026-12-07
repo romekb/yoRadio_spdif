@@ -29,8 +29,9 @@ void dlnaFreeBrowsePage(DlnaBrowsePage* page);
 bool dlnaBrowseRoot(DlnaBrowsePage* page, uint32_t startingIndex = 0);
 bool dlnaBrowseFolder(const char* objectId, DlnaBrowsePage* page, uint32_t startingIndex = 0);
 
-// Virtual playlist. The selected folder is treated as an ordered playlist.
-// The folder is expected to contain audio tracks directly (no nested folders).
+// Virtual playlist. The selected folder is treated as an ordered list of
+// server objects; subfolders and unsupported files remain visible and are
+// skipped only when selecting an item for playback.
 bool dlnaOpenPlaylist(const char* objectId, uint32_t& trackCount);
 bool dlnaGetPlaylistTrack(uint32_t index, DlnaEntry& entry);
 // Resolve a server object index to a supported MP3/AAC/M4A track. Search
