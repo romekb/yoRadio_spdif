@@ -1843,9 +1843,13 @@ int Audio::read_ID3_Header(uint8_t *data, size_t len) {
                    frameid, (unsigned)frameLen, (unsigned)len, (unsigned)headerSize);
 
         // A frame must fit both the remaining ID3 tag and the current input buffer.
-        if(headerSize < 6 || frameLen > headerSize - 6 || frameLen + 6 > len) {
-            AUDIO_INFO("ID3v2.2 incomplete/invalid frame: %s", frameid);
+        if(headerSize < 6 || frameLen > headerSize - 6) {
+            AUDIO_INFO("ID3v2.2 invalid frame size: %s", frameid);
             m_controlCounter = 99;
+            return 0;
+        }
+        if(frameLen + 6 > len) {
+            AUDIO_INFO("ID3v2.2 frame not fully buffered yet: %s", frameid);
             return 0;
         }
 
