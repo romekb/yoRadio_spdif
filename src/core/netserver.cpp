@@ -108,7 +108,7 @@ a{color:#e3d25f;text-decoration:none}
   const next=document.getElementById('next');
   const pageInfo=document.getElementById('pageInfo');
   let ws=null, nav=[{id:'0',title:'Root'}], currentStart=0, currentReturned=0, currentTotal=0, choosingServer=false;
-  let busy=false, pending=null, pendingNav=null, requestSeq=0;
+  let busy=false, pending=null, pendingNav=null;
   function setStatus(s){status.textContent=s;}
   function setBusy(value){
     busy=value;
@@ -116,15 +116,13 @@ a{color:#e3d25f;text-decoration:none}
   }
   function sendSimple(command,value){
     if(busy||!ws||ws.readyState!==1)return false;
-    pending={command:command,seq:++requestSeq};pendingNav=null;setBusy(true);
-    console.info('[DLNA WS] TX',pending,command+'='+value);
+    pending={command:command};pendingNav=null;setBusy(true);
     ws.send(command+'='+value);return true;
   }
   function sendBrowse(command,value,objectId,offset,nextNav){
     if(busy||!ws||ws.readyState!==1)return false;
-    pending={command:command,objectId:String(objectId),startingIndex:offset,seq:++requestSeq};
+    pending={command:command,objectId:String(objectId),startingIndex:offset};
     pendingNav=nextNav||nav.slice();setBusy(true);
-    console.info('[DLNA WS] TX',pending,command+'='+value);
     ws.send(command+'='+value);return true;
   }
   function connect(){
@@ -138,12 +136,11 @@ a{color:#e3d25f;text-decoration:none}
         setStatus('Przełącz radio w tryb DLNA, a następnie wyszukaj serwery.');
       }
     };
-    ws.onclose=function(event){console.warn('[DLNA WS] CLOSE',event.code,event.reason,event.wasClean);setStatus('Rozłączono WebSocket. Odśwież stronę, aby połączyć ponownie.');};
-    ws.onerror=function(event){console.error('[DLNA WS] ERROR',event);setStatus('Błąd połączenia WebSocket.');};
+    ws.onclose=function(){setStatus('Rozłączono WebSocket. Odśwież stronę, aby połączyć ponownie.');};
+    ws.onerror=function(){setStatus('Błąd połączenia WebSocket.');};
     ws.onmessage=function(event){
       let data;try{data=JSON.parse(event.data);}catch(e){return;}
       if(!data.dlna_event)return;
-      console.info('[DLNA WS] RX',data.dlna_event,{pending:pending,objectId:data.objectId,startingIndex:data.startingIndex,numberReturned:data.numberReturned,totalMatches:data.totalMatches});
       if(data.dlna_event==='error'){
         pending=null;pendingNav=null;setBusy(false);
         setStatus(data.message||'Błąd DLNA');return;
@@ -177,14 +174,10 @@ a{color:#e3d25f;text-decoration:none}
         });
       }else if(data.dlna_event==='listing'){
         if(!pending || !pending.objectId){
-          console.warn('[DLNA WS] listing ignored: no matching pending browse',data);
           return;
         }
         if(pending.objectId!==String(data.objectId) ||
            pending.startingIndex!==(data.startingIndex||0)){
-          console.warn('[DLNA WS] listing ignored: response does not match request',{
-            pending:pending,received:{objectId:data.objectId,startingIndex:data.startingIndex}
-          });
           return;
         }
         nav=pendingNav||nav;
