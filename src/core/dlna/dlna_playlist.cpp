@@ -3,6 +3,7 @@
 
 #include "dlna_playlist.h"
 #include <string.h>
+#include <strings.h>
 #include <Preferences.h>
 #include <esp_heap_caps.h>
 #include <freertos/FreeRTOS.h>
@@ -17,6 +18,7 @@ static String s_playlistObjectId;
 static uint32_t s_playlistTrackCount = 0;
 static DlnaBrowsePage* s_page = nullptr;
 static uint32_t s_pageStart = UINT32_MAX;
+static uint32_t s_currentTrack = 0;
 static SemaphoreHandle_t s_pageMutex = nullptr;
 
 static const char* DLNA_PREF_NAMESPACE = "yoradio_dlna";
@@ -92,6 +94,7 @@ bool dlnaSelectServer(uint8_t index) {
   s_controlUrl = "";
   s_playlistObjectId = "";
   s_playlistTrackCount = 0;
+  s_currentTrack = 0;
   s_pageStart = UINT32_MAX;
   if (s_page) {
     s_client.freeBrowsePage(s_page);
@@ -127,6 +130,7 @@ void dlnaDisconnectServer() {
   s_controlUrl = "";
   s_playlistObjectId = "";
   s_playlistTrackCount = 0;
+  s_currentTrack = 0;
   s_pageStart = UINT32_MAX;
   if (s_page) {
     s_client.freeBrowsePage(s_page);
@@ -167,17 +171,10 @@ bool dlnaOpenPlaylist(const char* objectId, uint32_t& trackCount) {
   if (!s_client.browse(s_controlUrl, objectId, 0, s_page)) { xSemaphoreGive(s_pageMutex); return false; }
   if (!s_page->numberReturned || !s_page->count) { xSemaphoreGive(s_pageMutex); return false; }
 
-  // A folder-as-playlist has a direct sequence of tracks. Nested containers
-  // are intentionally not flattened into a recursive NAS-wide index.
-  for (uint8_t i = 0; i < s_page->count; ++i) {
-    if (s_page->entries[i].isContainer) {
-      Serial.println("[DLNA] Selected folder contains subfolders; choose a folder containing tracks");
-      xSemaphoreGive(s_pageMutex);
-      return false;
-    }
-  }
-
+  // Preserve the server's complete object order. Containers and unsupported
+  // resources remain in the playlist index and are skipped only at playback.
   s_playlistObjectId = objectId;
+  s_currentTrack = 0;
   s_playlistTrackCount = s_page->totalMatches;
   s_pageStart = 0;
   trackCount = s_playlistTrackCount;
@@ -206,13 +203,80 @@ bool dlnaGetPlaylistTrack(uint32_t index, DlnaEntry& entry) {
   }
 
   uint32_t offset = index - s_pageStart;
-  if (offset >= s_page->count || s_page->entries[offset].isContainer || !s_page->entries[offset].url[0]) {
+  if (offset >= s_page->count) {
     xSemaphoreGive(s_pageMutex);
     return false;
   }
   entry = s_page->entries[offset];
   xSemaphoreGive(s_pageMutex);
   return true;
+}
+
+static bool dlnaIsPlayableEntry(const DlnaEntry& entry) {
+  if (entry.isContainer || !entry.url[0]) return false;
+  if (!strcasecmp(entry.mime, "audio/mpeg") ||
+      !strcasecmp(entry.mime, "audio/mp3") ||
+      !strcasecmp(entry.mime, "audio/aac") ||
+      !strcasecmp(entry.mime, "audio/aacp") ||
+      !strcasecmp(entry.mime, "audio/vnd.dlna.adts") ||
+      !strcasecmp(entry.mime, "audio/mp4") ||
+      !strcasecmp(entry.mime, "audio/x-m4a")) return true;
+
+  // Some servers omit or misreport the MIME type. Check the URL path,
+  // excluding query parameters and fragments.
+  const char* path = strrchr(entry.url, '/');
+  path = path ? path + 1 : entry.url;
+  const char* suffix = strpbrk(path, "?#");
+  const size_t pathLength = suffix ? (size_t)(suffix - path) : strlen(path);
+  const char* dot = nullptr;
+  for (size_t i = 0; i < pathLength; ++i) if (path[i] == '.') dot = path + i;
+  if (!dot) return false;
+  const size_t extLength = pathLength - (size_t)(dot - path);
+  return extLength == 4 &&
+         (!strncasecmp(dot, ".mp3", 4) || !strncasecmp(dot, ".aac", 4) ||
+          !strncasecmp(dot, ".m4a", 4));
+}
+
+bool dlnaFindPlayableTrack(uint32_t requestedTrack, uint32_t& playableTrack) {
+  playableTrack = s_currentTrack;
+  if (!s_pageMutex) s_pageMutex = xSemaphoreCreateMutex();
+  if (!s_pageMutex || xSemaphoreTake(s_pageMutex, portMAX_DELAY) != pdTRUE) return false;
+  if (!s_serverSelected || !s_playlistObjectId.length() || !s_page ||
+      !s_playlistTrackCount || !requestedTrack || requestedTrack > s_playlistTrackCount) {
+    xSemaphoreGive(s_pageMutex);
+    return false;
+  }
+
+  // With no previously playing item (initial restore), default to searching up.
+  const bool searchUp = !s_currentTrack || requestedTrack >= s_currentTrack;
+  uint32_t index = requestedTrack - 1;
+  for (uint32_t checked = 0; checked < s_playlistTrackCount; ++checked) {
+    const uint32_t pageStart = (index / DLNA_PAGE_SIZE) * DLNA_PAGE_SIZE;
+    if (s_pageStart != pageStart) {
+      if (!s_client.browse(s_controlUrl, s_playlistObjectId, pageStart, s_page)) {
+        xSemaphoreGive(s_pageMutex);
+        return false;
+      }
+      s_pageStart = pageStart;
+    }
+
+    const uint32_t offset = index - s_pageStart;
+    if (offset < s_page->count && dlnaIsPlayableEntry(s_page->entries[offset])) {
+      playableTrack = index + 1;
+      xSemaphoreGive(s_pageMutex);
+      return true;
+    }
+
+    if (searchUp) index = (index + 1) % s_playlistTrackCount;
+    else index = index ? index - 1 : s_playlistTrackCount - 1;
+  }
+  xSemaphoreGive(s_pageMutex);
+  return false;
+}
+
+void dlnaMarkTrackPlaying(uint32_t track) {
+  if (!track || track > s_playlistTrackCount) return;
+  s_currentTrack = track;
 }
 
 bool dlnaGetCachedPlaylistTitle(uint32_t index, char* title, size_t titleSize) {
@@ -231,8 +295,7 @@ bool dlnaGetCachedPlaylistTitle(uint32_t index, char* title, size_t titleSize) {
   }
 
   const uint32_t offset = index - s_pageStart;
-  if (offset >= s_page->count || s_page->entries[offset].isContainer ||
-      !s_page->entries[offset].url[0]) {
+  if (offset >= s_page->count) {
     xSemaphoreGive(s_pageMutex);
     return false;
   }
@@ -245,6 +308,7 @@ void dlnaClosePlaylist() {
   if (s_pageMutex && xSemaphoreTake(s_pageMutex, portMAX_DELAY) != pdTRUE) return;
   s_playlistObjectId = "";
   s_playlistTrackCount = 0;
+  s_currentTrack = 0;
   s_pageStart = UINT32_MAX;
   if (s_page) {
     s_client.freeBrowsePage(s_page);
