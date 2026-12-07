@@ -119,6 +119,23 @@ bool dlnaSelectServer(uint8_t index) {
   return true;
 }
 
+bool dlnaSelectServerDirect(const DlnaServer& server) {
+  if (!server.location[0]) return false;
+  if (!s_servers) {
+    s_servers = (DlnaServer*)heap_caps_malloc(
+        DLNA_MAX_SERVERS * sizeof(DlnaServer), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!s_servers) {
+      Serial.println("[DLNA][SELECT] direct server table allocation failed");
+      return false;
+    }
+  }
+  s_servers[0] = server;
+  s_serverCount = 1;
+  Serial.printf("[DLNA][SELECT] trying saved server directly: LOCATION='%s' USN='%s'\n",
+                server.location, server.usn);
+  return dlnaSelectServer(0);
+}
+
 void dlnaDisconnectServer() {
   if (s_pageMutex && xSemaphoreTake(s_pageMutex, portMAX_DELAY) != pdTRUE) return;
   s_serverSelected = false;
