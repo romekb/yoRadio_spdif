@@ -36,14 +36,6 @@
 
 #define MAX_PRINTF_LEN 64
 
-// Temporary WebSocket queue diagnostics. Set to 0 to disable all [WSDBG] output.
-#define WS_DIAGNOSTICS 1
-#if WS_DIAGNOSTICS
-#define WSDBG(...) ets_printf("[WSDBG] " __VA_ARGS__)
-#else
-#define WSDBG(...) do {} while(0)
-#endif
-
 size_t webSocketSendFrameWindow(AsyncClient *client){
   if(!client->canSend())
     return 0;
@@ -118,8 +110,6 @@ size_t webSocketSendFrame(AsyncClient *client, bool final, uint8_t opcode, bool 
     // The complete WebSocket frame is already queued by client->add().
     // _tcp_output() may fail temporarily without discarding queued TCP data.
     // Report the payload as accepted so BasicMessage keeps its ACK accounting.
-    WSDBG("FRAME output pending bytes=%u header=%u\n",
-          (unsigned)(headLen + len), (unsigned)headLen);
   }
   return len;
 }
@@ -327,43 +317,27 @@ AsyncWebSocketBasicMessage::~AsyncWebSocketBasicMessage() {
 
  void AsyncWebSocketBasicMessage::ack(size_t len, uint32_t time)  {
    (void)time;
-  const size_t ackBefore = _acked;
   _acked += len;
   if(_sent == _len && _acked == _ack){
     _status = WS_MSG_SENT;
   }
-  WSDBG("BASIC ACK len=%u total=%u sent=%u ack=%u acked=%u->%u status=%u\n",
-        (unsigned)len, (unsigned)_len, (unsigned)_sent, (unsigned)_ack,
-        (unsigned)ackBefore, (unsigned)_acked, (unsigned)_status);
 }
  size_t AsyncWebSocketBasicMessage::send(AsyncClient *client)  {
-  if(_status != WS_MSG_SENDING) {
-    WSDBG("BASIC SEND skip=status status=%u\n", (unsigned)_status);
+  if(_status != WS_MSG_SENDING)
     return 0;
-  }
   if(_acked < _ack){
-    WSDBG("BASIC SEND blocked total=%u sent=%u ack=%u acked=%u deficit=%u\n",
-          (unsigned)_len, (unsigned)_sent, (unsigned)_ack, (unsigned)_acked,
-          (unsigned)(_ack - _acked));
     return 0;
   }
   if(_sent == _len){
     if(_acked == _ack)
       _status = WS_MSG_SENT;
-    WSDBG("BASIC SEND end total=%u sent=%u ack=%u acked=%u status=%u\n",
-          (unsigned)_len, (unsigned)_sent, (unsigned)_ack, (unsigned)_acked,
-          (unsigned)_status);
     return 0;
   }
   if(_sent > _len){
       _status = WS_MSG_ERROR;
-      WSDBG("BASIC SEND ERROR total=%u sent=%u ack=%u acked=%u\n",
-            (unsigned)_len, (unsigned)_sent, (unsigned)_ack, (unsigned)_acked);
       return 0;
   }
 
-  const size_t sentBefore = _sent;
-  const size_t ackBefore = _ack;
   size_t toSend = _len - _sent;
   size_t window = webSocketSendFrameWindow(client);
   if(window < toSend) {
@@ -382,10 +356,6 @@ AsyncWebSocketBasicMessage::~AsyncWebSocketBasicMessage() {
       _sent -= (toSend - sent);
       _ack -= (toSend - sent);
   }
-  WSDBG("BASIC SEND total=%u window=%u requested=%u returned=%u sent=%u->%u ack=%u->%u acked=%u final=%u status=%u\n",
-        (unsigned)_len, (unsigned)window, (unsigned)toSend, (unsigned)sent,
-        (unsigned)sentBefore, (unsigned)_sent, (unsigned)ackBefore, (unsigned)_ack,
-        (unsigned)_acked, final ? 1U : 0U, (unsigned)_status);
   return sent;
 }
 
@@ -528,10 +498,6 @@ AsyncWebSocketClient::~AsyncWebSocketClient(){
 }
 
 void AsyncWebSocketClient::_onAck(size_t len, uint32_t time){
-  WSDBG("ACK id=%u len=%u msgQ=%u ctlQ=%u canSend=%u space=%u status=%u\n",
-        (unsigned)_clientId, (unsigned)len, (unsigned)_messageQueue.length(),
-        (unsigned)_controlQueue.length(), _client && _client->canSend() ? 1U : 0U,
-        _client ? (unsigned)_client->space() : 0U, (unsigned)_status);
   _lastMessageTime = millis();
   if(!_controlQueue.isEmpty()){
     auto head = _controlQueue.front();
@@ -549,24 +515,11 @@ void AsyncWebSocketClient::_onAck(size_t len, uint32_t time){
   if(len && !_messageQueue.isEmpty()){
     _messageQueue.front()->ack(len, time);
   }
-  _server->_cleanBuffers(); 
-  WSDBG("ACK post id=%u msgQ=%u ctlQ=%u\n", (unsigned)_clientId,
-        (unsigned)_messageQueue.length(), (unsigned)_controlQueue.length());
+  _server->_cleanBuffers();
   _runQueue();
 }
 
 void AsyncWebSocketClient::_onPoll(){
-  if(!_controlQueue.isEmpty() || !_messageQueue.isEmpty()) {
-    static uint32_t lastQueuePollLog = 0;
-    const uint32_t now = millis();
-    if((uint32_t)(now - lastQueuePollLog) >= 1000) {
-      lastQueuePollLog = now;
-      WSDBG("POLL id=%u msgQ=%u ctlQ=%u canSend=%u space=%u status=%u\n",
-            (unsigned)_clientId, (unsigned)_messageQueue.length(),
-            (unsigned)_controlQueue.length(), _client && _client->canSend() ? 1U : 0U,
-            _client ? (unsigned)_client->space() : 0U, (unsigned)_status);
-    }
-  }
   if(_client && _client->canSend() && (!_controlQueue.isEmpty() || !_messageQueue.isEmpty())){
     _runQueue();
   } else if(_keepAlivePeriod > 0 && _controlQueue.isEmpty() && _messageQueue.isEmpty() && (millis() - _lastMessageTime) >= _keepAlivePeriod){
@@ -575,32 +528,13 @@ void AsyncWebSocketClient::_onPoll(){
 }
 
 void AsyncWebSocketClient::_runQueue(){
-  unsigned removed = 0;
-  while(!_messageQueue.isEmpty() && _messageQueue.front()->finished()){
+  while(!_messageQueue.isEmpty() && _messageQueue.front()->finished())
     _messageQueue.remove(_messageQueue.front());
-    ++removed;
-  }
 
-  const size_t window = _client ? webSocketSendFrameWindow(_client) : 0;
-  if(removed || !_messageQueue.isEmpty() || !_controlQueue.isEmpty()) {
-    WSDBG("RUN id=%u removed=%u msgQ=%u ctlQ=%u window=%u canSend=%u",
-          (unsigned)_clientId, removed, (unsigned)_messageQueue.length(),
-          (unsigned)_controlQueue.length(), (unsigned)window,
-          _client && _client->canSend() ? 1U : 0U);
-    if(!_messageQueue.isEmpty())
-      WSDBG(" frontFinished=%u betweenFrames=%u",
-            _messageQueue.front()->finished() ? 1U : 0U,
-            _messageQueue.front()->betweenFrames() ? 1U : 0U);
-    WSDBG("\n");
-  }
-
-  if(!_controlQueue.isEmpty() && (_messageQueue.isEmpty() || _messageQueue.front()->betweenFrames()) && window > (size_t)(_controlQueue.front()->len() - 1)){
-    size_t sent = _controlQueue.front()->send(_client);
-    WSDBG("RUN control id=%u sent=%u\n", (unsigned)_clientId, (unsigned)sent);
-  } else if(!_messageQueue.isEmpty() && _messageQueue.front()->betweenFrames() && window){
-    size_t sent = _messageQueue.front()->send(_client);
-    WSDBG("RUN message id=%u sent=%u msgQ=%u\n", (unsigned)_clientId,
-          (unsigned)sent, (unsigned)_messageQueue.length());
+  if(!_controlQueue.isEmpty() && (_messageQueue.isEmpty() || _messageQueue.front()->betweenFrames()) && webSocketSendFrameWindow(_client) > (size_t)(_controlQueue.front()->len() - 1)){
+    _controlQueue.front()->send(_client);
+  } else if(!_messageQueue.isEmpty() && _messageQueue.front()->betweenFrames() && webSocketSendFrameWindow(_client)){
+    _messageQueue.front()->send(_client);
   }
 }
 
@@ -616,19 +550,11 @@ void AsyncWebSocketClient::_queueMessage(AsyncWebSocketMessage *dataMessage){
     delete dataMessage;
     return;
   }
-  const size_t queuedBefore = _messageQueue.length();
-  if(queuedBefore >= WS_MAX_QUEUED_MESSAGES){
-      WSDBG("OVERFLOW id=%u msgQ=%u limit=%u status=%u\n",
-            (unsigned)_clientId, (unsigned)queuedBefore,
-            (unsigned)WS_MAX_QUEUED_MESSAGES, (unsigned)_status);
+  if(_messageQueue.length() >= WS_MAX_QUEUED_MESSAGES){
       ets_printf("ERROR: Too many messages queued\n");
       delete dataMessage;
   } else {
       _messageQueue.add(dataMessage);
-      WSDBG("QUEUE id=%u before=%u after=%u canSend=%u space=%u\n",
-            (unsigned)_clientId, (unsigned)queuedBefore,
-            (unsigned)_messageQueue.length(), _client->canSend() ? 1U : 0U,
-            (unsigned)_client->space());
   }
   if(_client->canSend())
     _runQueue();
