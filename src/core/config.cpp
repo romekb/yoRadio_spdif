@@ -181,8 +181,6 @@ void Config::_setupVersion(){
 
 void Config::changeMode(int newmode){
 #ifdef USE_SD
-  if(SDC_CS==255) return;
-
   const uint8_t currentMode = getMode();
   const bool pir = player.isRunning();
   if(currentMode==PM_SDCARD) {
@@ -193,9 +191,9 @@ void Config::changeMode(int newmode){
   if(targetMode<0 || targetMode>MAX_PLAY_MODE) {
     targetMode = (currentMode + 1) % (MAX_PLAY_MODE + 1);
   }
-  const bool targetSD = targetMode==PM_SDCARD;
+  bool targetSD = targetMode==PM_SDCARD;
 #if defined(USE_DLNA)
-  const bool targetDLNA = targetMode==PM_DLNA;
+  bool targetDLNA = targetMode==PM_DLNA;
 #else
   const bool targetDLNA = false;
 #endif
@@ -218,11 +216,23 @@ void Config::changeMode(int newmode){
   }
 
   if(targetSD && !sdman.ready) {
-    if(!sdman.start()){
+    if(SDC_CS==255 || !sdman.start()){
       Serial.println("##[ERROR]#\tSD Not Found");
-      netserver.requestOnChange(GETPLAYERMODE, 0);
       sdman.stop();
+#if defined(USE_DLNA)
+      if(newmode<0) {
+        targetMode = PM_DLNA;
+        targetSD = false;
+        targetDLNA = true;
+        Serial.println("##[MODE]# SD unavailable, switching to DLNA");
+      } else {
+        netserver.requestOnChange(GETPLAYERMODE, 0);
+        return;
+      }
+#else
+      netserver.requestOnChange(GETPLAYERMODE, 0);
       return;
+#endif
     }
   }
 
