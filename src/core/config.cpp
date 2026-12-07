@@ -281,7 +281,7 @@ void Config::changeMode(int newmode){
   initPlaylistMode();
 
 #if defined(USE_DLNA)
-  if(getMode()==PM_DLNA && !dlnaServerSelected()) {
+  if(getMode()==PM_DLNA && dlnaPlaylistTrackCount()==0) {
     const bool autoPlay = pir;
     Serial.printf("[DLNA][MODE] entering DLNA without a loaded server/playlist; queue restore autoPlay=%u\n",
                   autoPlay ? 1U : 0U);
