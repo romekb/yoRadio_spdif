@@ -545,7 +545,6 @@ bool DlnaClient::browse(const String& controlUrl, const String& objectId,
   NetworkClient* stream = http.getStreamPtr();
   uint32_t lastData = millis();
   bool tooLarge = false;
-  uint32_t loadTime = millis();
   while (stream && (http.connected() || stream->available()) &&
          (contentLength < 0 || used < (size_t)contentLength)) {
     int available = stream->available();
@@ -570,7 +569,6 @@ bool DlnaClient::browse(const String& controlUrl, const String& objectId,
     if (!stream->available()) delay(1);
   }
   http.end();
-  Serial.printf("Readed in %dmsec\r\n", millis()-loadTime);
   response[used] = 0;
   if (tooLarge || !used || (contentLength >= 0 && used != (size_t)contentLength)) {
     if (contentLength >= 0 && used != (size_t)contentLength)
