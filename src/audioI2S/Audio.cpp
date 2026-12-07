@@ -1820,6 +1820,19 @@ int Audio::read_ID3_Header(uint8_t *data, size_t len) {
 
     // -- section V2.2 only , greater Vers above ----
     if(m_controlCounter == 10){ // frames in V2.2, 3bytes identifier, 3bytes size descriptor
+        // The tag may end exactly after the previous frame, without padding.
+        // Do not interpret the first MPEG audio bytes as another ID3 frame.
+        if(headerSize == 0){
+            m_controlCounter = 99;
+            return 0;
+        }
+        // A shorter remainder can only be padding; consume it before audio.
+        if(headerSize < 6){
+            size_t padding = headerSize;
+            headerSize = 0;
+            m_controlCounter = 99;
+            return padding;
+        }
         frameid[0] = *(data + 0);
         frameid[1] = *(data + 1);
         frameid[2] = *(data + 2);
