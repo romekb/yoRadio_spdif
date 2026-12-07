@@ -14,5 +14,5 @@ void dlnaWorkerMarkId3V2Title();
 bool dlnaWorkerHasId3V2Title(uint16_t track);
 void dlnaWorkerMarkId3V1Title(uint16_t track);
 bool dlnaWorkerHasId3V1Title(uint16_t track);
-bool dlnaWorkerRestore();
+bool dlnaWorkerRestore(bool autoPlay);
 #endif
