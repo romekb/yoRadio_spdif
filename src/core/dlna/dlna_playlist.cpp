@@ -237,7 +237,7 @@ static bool dlnaIsPlayableEntry(const DlnaEntry& entry) {
           !strncasecmp(dot, ".m4a", 4));
 }
 
-bool dlnaFindPlayableTrack(uint32_t requestedTrack, uint32_t& playableTrack) {
+bool dlnaFindPlayableTrack(uint32_t requestedTrack, uint32_t& playableTrack, bool forceSearchDown) {
   playableTrack = s_currentTrack;
   if (!s_pageMutex) s_pageMutex = xSemaphoreCreateMutex();
   if (!s_pageMutex || xSemaphoreTake(s_pageMutex, portMAX_DELAY) != pdTRUE) return false;
@@ -248,9 +248,7 @@ bool dlnaFindPlayableTrack(uint32_t requestedTrack, uint32_t& playableTrack) {
   }
 
   // With no previously playing item (initial restore), default to searching up.
-  // Prev from position 1 wraps to the last item and must continue downward.
-  const bool prevWrap = s_currentTrack == 1 && requestedTrack == s_playlistTrackCount;
-  const bool searchUp = !s_currentTrack || (!prevWrap && requestedTrack >= s_currentTrack);
+  const bool searchUp = !s_currentTrack || (!forceSearchDown && requestedTrack >= s_currentTrack);
   uint32_t index = requestedTrack - 1;
   for (uint32_t checked = 0; checked < s_playlistTrackCount; ++checked) {
     const uint32_t pageStart = (index / DLNA_PAGE_SIZE) * DLNA_PAGE_SIZE;
