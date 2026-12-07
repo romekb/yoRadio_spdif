@@ -11,7 +11,7 @@
 
 static const IPAddress DLNA_SSDP_ADDRESS(239, 255, 255, 250);
 static const uint16_t DLNA_SSDP_PORT = 1900;
-static const size_t DLNA_SSDP_BUFFER_SIZE = 1200;
+static const size_t DLNA_SSDP_BUFFER_SIZE = 1024;
 static const size_t DLNA_DESCRIPTION_MAX_SIZE = 8192;
 
 static void trimHeaderValue(char* value) {
@@ -499,7 +499,7 @@ bool DlnaClient::browse(const String& controlUrl, const String& objectId,
   memset(page, 0, sizeof(DlnaBrowsePage));
   page->startingIndex = startingIndex;
 
-  static const size_t SOAP_MAX_SIZE = 49152;
+  static const size_t SOAP_MAX_SIZE = 128 * 1024;
   String soap;
   soap.reserve(512 + objectId.length() * 6);
   soap += "<?xml version=\"1.0\" encoding=\"utf-8\"?>";
