@@ -36,6 +36,14 @@
 
 #define MAX_PRINTF_LEN 64
 
+// Temporary WebSocket queue diagnostics. Set to 0 to disable all [WSDBG] output.
+#define WS_DIAGNOSTICS 1
+#if WS_DIAGNOSTICS
+#define WSDBG(...) ets_printf("[WSDBG] " __VA_ARGS__)
+#else
+#define WSDBG(...) do {} while(0)
+#endif
+
 size_t webSocketSendFrameWindow(AsyncClient *client){
   if(!client->canSend())
     return 0;
@@ -499,6 +507,10 @@ AsyncWebSocketClient::~AsyncWebSocketClient(){
 }
 
 void AsyncWebSocketClient::_onAck(size_t len, uint32_t time){
+  WSDBG("ACK id=%u len=%u msgQ=%u ctlQ=%u canSend=%u space=%u status=%u\n",
+        (unsigned)_clientId, (unsigned)len, (unsigned)_messageQueue.length(),
+        (unsigned)_controlQueue.length(), _client && _client->canSend() ? 1U : 0U,
+        _client ? (unsigned)_client->space() : 0U, (unsigned)_status);
   _lastMessageTime = millis();
   if(!_controlQueue.isEmpty()){
     auto head = _controlQueue.front();
@@ -517,11 +529,24 @@ void AsyncWebSocketClient::_onAck(size_t len, uint32_t time){
     _messageQueue.front()->ack(len, time);
   }
   _server->_cleanBuffers(); 
+  WSDBG("ACK post id=%u msgQ=%u ctlQ=%u\n", (unsigned)_clientId,
+        (unsigned)_messageQueue.length(), (unsigned)_controlQueue.length());
   _runQueue();
 }
 
 void AsyncWebSocketClient::_onPoll(){
-  if(_client->canSend() && (!_controlQueue.isEmpty() || !_messageQueue.isEmpty())){
+  if(!_controlQueue.isEmpty() || !_messageQueue.isEmpty()) {
+    static uint32_t lastQueuePollLog = 0;
+    const uint32_t now = millis();
+    if((uint32_t)(now - lastQueuePollLog) >= 1000) {
+      lastQueuePollLog = now;
+      WSDBG("POLL id=%u msgQ=%u ctlQ=%u canSend=%u space=%u status=%u\n",
+            (unsigned)_clientId, (unsigned)_messageQueue.length(),
+            (unsigned)_controlQueue.length(), _client && _client->canSend() ? 1U : 0U,
+            _client ? (unsigned)_client->space() : 0U, (unsigned)_status);
+    }
+  }
+  if(_client && _client->canSend() && (!_controlQueue.isEmpty() || !_messageQueue.isEmpty())){
     _runQueue();
   } else if(_keepAlivePeriod > 0 && _controlQueue.isEmpty() && _messageQueue.isEmpty() && (millis() - _lastMessageTime) >= _keepAlivePeriod){
     ping((uint8_t *)AWSC_PING_PAYLOAD, AWSC_PING_PAYLOAD_LEN);
@@ -529,14 +554,32 @@ void AsyncWebSocketClient::_onPoll(){
 }
 
 void AsyncWebSocketClient::_runQueue(){
+  unsigned removed = 0;
   while(!_messageQueue.isEmpty() && _messageQueue.front()->finished()){
     _messageQueue.remove(_messageQueue.front());
+    ++removed;
   }
 
-  if(!_controlQueue.isEmpty() && (_messageQueue.isEmpty() || _messageQueue.front()->betweenFrames()) && webSocketSendFrameWindow(_client) > (size_t)(_controlQueue.front()->len() - 1)){
-    _controlQueue.front()->send(_client);
-  } else if(!_messageQueue.isEmpty() && _messageQueue.front()->betweenFrames() && webSocketSendFrameWindow(_client)){
-    _messageQueue.front()->send(_client);
+  const size_t window = _client ? webSocketSendFrameWindow(_client) : 0;
+  if(removed || !_messageQueue.isEmpty() || !_controlQueue.isEmpty()) {
+    WSDBG("RUN id=%u removed=%u msgQ=%u ctlQ=%u window=%u canSend=%u",
+          (unsigned)_clientId, removed, (unsigned)_messageQueue.length(),
+          (unsigned)_controlQueue.length(), (unsigned)window,
+          _client && _client->canSend() ? 1U : 0U);
+    if(!_messageQueue.isEmpty())
+      WSDBG(" frontFinished=%u betweenFrames=%u",
+            _messageQueue.front()->finished() ? 1U : 0U,
+            _messageQueue.front()->betweenFrames() ? 1U : 0U);
+    WSDBG("\n");
+  }
+
+  if(!_controlQueue.isEmpty() && (_messageQueue.isEmpty() || _messageQueue.front()->betweenFrames()) && window > (size_t)(_controlQueue.front()->len() - 1)){
+    size_t sent = _controlQueue.front()->send(_client);
+    WSDBG("RUN control id=%u sent=%u\n", (unsigned)_clientId, (unsigned)sent);
+  } else if(!_messageQueue.isEmpty() && _messageQueue.front()->betweenFrames() && window){
+    size_t sent = _messageQueue.front()->send(_client);
+    WSDBG("RUN message id=%u sent=%u msgQ=%u\n", (unsigned)_clientId,
+          (unsigned)sent, (unsigned)_messageQueue.length());
   }
 }
 
@@ -552,11 +595,19 @@ void AsyncWebSocketClient::_queueMessage(AsyncWebSocketMessage *dataMessage){
     delete dataMessage;
     return;
   }
-  if(_messageQueue.length() >= WS_MAX_QUEUED_MESSAGES){
+  const size_t queuedBefore = _messageQueue.length();
+  if(queuedBefore >= WS_MAX_QUEUED_MESSAGES){
+      WSDBG("OVERFLOW id=%u msgQ=%u limit=%u status=%u\n",
+            (unsigned)_clientId, (unsigned)queuedBefore,
+            (unsigned)WS_MAX_QUEUED_MESSAGES, (unsigned)_status);
       ets_printf("ERROR: Too many messages queued\n");
       delete dataMessage;
   } else {
       _messageQueue.add(dataMessage);
+      WSDBG("QUEUE id=%u before=%u after=%u canSend=%u space=%u\n",
+            (unsigned)_clientId, (unsigned)queuedBefore,
+            (unsigned)_messageQueue.length(), _client->canSend() ? 1U : 0U,
+            (unsigned)_client->space());
   }
   if(_client->canSend())
     _runQueue();
