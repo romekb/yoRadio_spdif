@@ -376,7 +376,7 @@ static void dlnaWorkerTask(void*) {
         }
         uint32_t trackCount = 0;
         if(!dlnaOpenPlaylist(job.objectId, trackCount)) {
-          dlnaSendError("Folder jest pusty albo zawiera podfoldery zamiast samych utworów");
+          dlnaSendError("Folder jest pusty albo nie można odczytać jego zawartości DLNA");
           break;
         }
         config.lastStation(1);
