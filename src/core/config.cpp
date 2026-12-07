@@ -174,7 +174,6 @@ void Config::_setupVersion(){
       saveValue(&store.timeSyncInterval, (uint16_t)60);    //min
       saveValue(&store.timeSyncIntervalRTC, (uint16_t)24); //hours
       saveValue(&store.weatherSyncInterval, (uint16_t)30); // min
-#if defined(USE_DLNA)
     case 5:
       // New persistent DLNA state fields were appended to config_t.
       memset(store.dlnaServerUsn, 0, sizeof(store.dlnaServerUsn));
@@ -186,7 +185,6 @@ void Config::_setupVersion(){
       saveValue(&store.dlnaLastTrack, (uint16_t)1, false, true);
       EEPROM.commit();
       break;
-#endif
     default:
       break;
   }
@@ -743,12 +741,10 @@ void Config::setDefaults() {
   store.timeSyncInterval = 60;    //min
   store.timeSyncIntervalRTC = 24; //hour
   store.weatherSyncInterval = 30; //min
-#if defined(USE_DLNA)
   memset(store.dlnaServerUsn, 0, sizeof(store.dlnaServerUsn));
   memset(store.dlnaServerLocation, 0, sizeof(store.dlnaServerLocation));
   memset(store.dlnaPlaylistObjectId, 0, sizeof(store.dlnaPlaylistObjectId));
   store.dlnaLastTrack = 1;
-#endif
   eepromWrite(EEPROM_START, store);
 }
 
