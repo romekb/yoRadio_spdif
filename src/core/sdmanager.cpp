@@ -25,8 +25,9 @@ SPIClass  SDSPI(HSPI);
 
 SDManager sdman(FSImplPtr(new VFSImpl()));
 
-bool SDManager::start(){
+bool SDManager::start(bool retry){
   ready = begin(SDC_CS, SDREALSPI, SDSPISPEED);
+  if(!retry || ready) return ready;
   vTaskDelay(10);
   if(!ready) ready = begin(SDC_CS, SDREALSPI, SDSPISPEED);
   vTaskDelay(20);
