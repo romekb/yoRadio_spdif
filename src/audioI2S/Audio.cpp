@@ -1838,21 +1838,29 @@ int Audio::read_ID3_Header(uint8_t *data, size_t len) {
         frameid[2] = *(data + 2);
         frameid[3] = 0;
         for(uint8_t i = 0; i < 4; i++) tag[i] = frameid[i]; // tag = frameid
-        headerSize -= 3;
-        size_t len = bigEndian(data + 3, 3);
-        headerSize -= 3;
-        headerSize -= len;
+        size_t frameLen = bigEndian(data + 3, 3);
+        AUDIO_INFO("ID3v2.2 frame: %s len=%u available=%u remaining=%u",
+                   frameid, (unsigned)frameLen, (unsigned)len, (unsigned)headerSize);
+
+        // A frame must fit both the remaining ID3 tag and the current input buffer.
+        if(headerSize < 6 || frameLen > headerSize - 6 || frameLen + 6 > len) {
+            AUDIO_INFO("ID3v2.2 incomplete/invalid frame: %s", frameid);
+            m_controlCounter = 99;
+            return 0;
+        }
+
+        headerSize -= 6 + frameLen;
         char value[256];
-        size_t tmp = len;
-        if(tmp > 254) tmp = 254;
-        memcpy(value, (data + 7), tmp);
-        value[tmp+1] = 0;
+        size_t textLen = frameLen;
+        if(textLen > 0) textLen--; // Skip the text-encoding byte.
+        if(textLen > sizeof(value) - 1) textLen = sizeof(value) - 1;
+        memcpy(value, data + 7, textLen);
+        value[textLen] = 0;
         chbuf[0] = 0;
 
         showID3Tag(tag, value);
-        if(len == 0) m_controlCounter = 98;
 
-        return 3 + 3 + len;
+        return 6 + frameLen;
     }
     // -- end section V2.2 -----------
 
