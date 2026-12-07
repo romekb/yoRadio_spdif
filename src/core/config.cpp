@@ -1,9 +1,6 @@
 //Módosítva v0.9.710
 #include "options.h"
 #include "config.h"
-#if defined(USE_DLNA)
-#include <Preferences.h>
-#endif
 #include "display.h"
 #include "player.h"
 #include "network.h"
@@ -101,33 +98,9 @@ void Config::init() {
   if(store.version>CONFIG_VERSION) store.version=1;
   while(store.version!=CONFIG_VERSION) _setupVersion();
 #if defined(USE_DLNA)
-  // One-time migration from the old Preferences namespace into the main config store.
-  if (!store.dlnaServerUsn[0] && !store.dlnaServerLocation[0] && !store.dlnaPlaylistObjectId[0]) {
-    Preferences prefs;
-    if (prefs.begin("yoradio_dlna", true)) {
-      char oldUsn[sizeof(store.dlnaServerUsn)] = {};
-      char oldLocation[sizeof(store.dlnaServerLocation)] = {};
-      char oldPlaylist[sizeof(store.dlnaPlaylistObjectId)] = {};
-      prefs.getString("server_usn", oldUsn, sizeof(oldUsn));
-      prefs.getString("server_loc", oldLocation, sizeof(oldLocation));
-      prefs.getString("playlist_id", oldPlaylist, sizeof(oldPlaylist));
-      uint16_t oldTrack = prefs.getUShort("last_track", 1);
-      prefs.end();
-      bool migrated = false;
-      if (oldUsn[0]) { saveValue(store.dlnaServerUsn, oldUsn, sizeof(store.dlnaServerUsn), false); migrated = true; }
-      if (oldLocation[0]) { saveValue(store.dlnaServerLocation, oldLocation, sizeof(store.dlnaServerLocation), false); migrated = true; }
-      if (oldPlaylist[0]) { saveValue(store.dlnaPlaylistObjectId, oldPlaylist, sizeof(store.dlnaPlaylistObjectId), false); migrated = true; }
-      if (oldTrack) { saveValue(&store.dlnaLastTrack, oldTrack, false, true); migrated = true; }
-      if (migrated && EEPROM.commit()) {
-        Preferences cleanup;
-        if (cleanup.begin("yoradio_dlna", false)) { cleanup.clear(); cleanup.end(); }
-        BOOTLOG("DLNA resume state migrated from Preferences to config store");
-      }
-    }
-  }
   lastDlnaStation = store.dlnaLastTrack ? store.dlnaLastTrack : 1;
 #endif
-  BOOTLOG("CONFIG_VERSION\t%d", store.version);
+
   store.play_mode = store.play_mode & 0b11;
   if(store.play_mode>MAX_PLAY_MODE) store.play_mode=PM_WEB;
   _initHW();
@@ -184,6 +157,19 @@ void Config::_setupVersion(){
       EEPROM.write(getAddr(store.dlnaServerLocation), 0);
       EEPROM.write(getAddr(store.dlnaPlaylistObjectId), 0);
       saveValue(&store.dlnaLastTrack, (uint16_t)1, false, true);
+      EEPROM.commit();
+      break;
+    case 6:
+      // Discard any DLNA resume data from config version 6. Standard yoRadio
+      // settings remain untouched; only the appended DLNA fields are reset.
+      memset(store.dlnaServerUsn, 0, sizeof(store.dlnaServerUsn));
+      memset(store.dlnaServerLocation, 0, sizeof(store.dlnaServerLocation));
+      memset(store.dlnaPlaylistObjectId, 0, sizeof(store.dlnaPlaylistObjectId));
+      store.dlnaLastTrack = 1;
+      EEPROM.put(getAddr(store.dlnaServerUsn), store.dlnaServerUsn);
+      EEPROM.put(getAddr(store.dlnaServerLocation), store.dlnaServerLocation);
+      EEPROM.put(getAddr(store.dlnaPlaylistObjectId), store.dlnaPlaylistObjectId);
+      EEPROM.put(getAddr(&store.dlnaLastTrack), store.dlnaLastTrack);
       EEPROM.commit();
       break;
     default:
