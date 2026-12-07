@@ -3,7 +3,7 @@
 
 #ifdef USE_DLNA
 
-// Persistent playback state (stored in ESP32 NVS, independent of EEPROM config).
+// Persistent playback state stored in the main yoRadio config store.
 struct DlnaResumeState {
   char serverUsn[128];
   char serverLocation[192];
