@@ -324,7 +324,6 @@ void Config::configPostPlaying(uint16_t stationId){
   if(store.smartstart!=2) setSmartStart(1);
   netserver.requestOnChange(MODE, 0);
   //display.putRequest(NEWMODE, PLAYER);
-  display.putRequest(NEWSTATION);
   display.putRequest(PSTART);
 }
 void Config::initPlaylistMode(){
