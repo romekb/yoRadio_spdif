@@ -162,7 +162,8 @@ void Player::loop() {
 #if defined(USE_DLNA)
         if (config.getMode()==PM_DLNA && stationId) {
           uint32_t playableTrack = 0;
-          if (!dlnaFindPlayableTrack(stationId, playableTrack)) {
+          if (!dlnaFindPlayableTrack(stationId, playableTrack,
+                                     (requestP.flags & PRF_DLNA_SEARCH_DOWN) != 0)) {
             if (playableTrack) config.setLastStation((uint16_t)playableTrack);
             else config.setLastStation(1);
             Serial.printf("[DLNA] No supported MP3/AAC/M4A track found from position %u\n", (unsigned)stationId);
@@ -339,8 +340,14 @@ void Player::prev(bool startPlay) {
     if(config.getMode()==PM_WEB) config.saveValue(&config.store.recallStation, lastStation);
     if (lastStation == 1) config.lastStation(config.playlistLength()); else config.lastStation(lastStation-1);
   }
-  if(startPlay) sendCommand({PR_PLAY, config.lastStation()});
-  else{
+  if(startPlay) {
+#if defined(USE_DLNA)
+    if(config.getMode()==PM_DLNA && lastStation==1)
+      sendCommand({PR_PLAY, config.lastStation(), PRF_DLNA_SEARCH_DOWN});
+    else
+#endif
+      sendCommand({PR_PLAY, config.lastStation()});
+  } else{
     config.sdResumePos = 0;
     display.putRequest(NEXTSTATION, config.lastStation());
   }
