@@ -545,20 +545,32 @@ bool DlnaClient::browse(const String& controlUrl, const String& objectId,
   Stream* stream = http.getStreamPtr();
   uint32_t lastData = millis();
   bool tooLarge = false;
+  uint32_t loadTime = millis();
   while (stream && (http.connected() || stream->available()) &&
          (contentLength < 0 || used < (size_t)contentLength)) {
-    while (stream->available() &&
-           (contentLength < 0 || used < (size_t)contentLength)) {
-      int ch = stream->read();
-      if (ch < 0) break;
+    int available = stream->available();
+    if (available > 0) {
       if (used >= SOAP_MAX_SIZE) { tooLarge = true; break; }
-      response[used++] = (char)ch;
-      lastData = millis();
+
+      size_t toRead = (size_t)available;
+      size_t remaining = SOAP_MAX_SIZE - used;
+      if (toRead > remaining) toRead = remaining;
+      if (contentLength >= 0) {
+        remaining = (size_t)contentLength - used;
+        if (toRead > remaining) toRead = remaining;
+      }
+
+      int bytesRead = stream->read((uint8_t*)response + used, toRead);
+      if (bytesRead > 0) {
+        used += (size_t)bytesRead;
+        lastData = millis();
+      }
     }
     if (tooLarge || (uint32_t)(millis() - lastData) > 8000) break;
     if (!stream->available()) delay(1);
   }
   http.end();
+  Serial.printf("Readed in %dmsec\r\n", millis()-loadTime);
   response[used] = 0;
   if (tooLarge || !used || (contentLength >= 0 && used != (size_t)contentLength)) {
     if (contentLength >= 0 && used != (size_t)contentLength)
