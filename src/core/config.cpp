@@ -280,6 +280,16 @@ void Config::changeMode(int newmode){
   if(!_bootDone) return;
   initPlaylistMode();
 
+#if defined(USE_DLNA)
+  if(getMode()==PM_DLNA && !dlnaServerSelected()) {
+    const bool autoPlay = pir;
+    Serial.printf("[DLNA][MODE] entering DLNA without a loaded server/playlist; queue restore autoPlay=%u\n",
+                  autoPlay ? 1U : 0U);
+    const bool queued = dlnaWorkerRestore(autoPlay);
+    Serial.printf("[DLNA][MODE] restore enqueue result=%u\n", queued ? 1U : 0U);
+  }
+#endif
+
   if(pir && (getMode()!=PM_DLNA || playlistLength()>0)) {
     player.sendCommand({PR_PLAY, lastStation()});
   }
