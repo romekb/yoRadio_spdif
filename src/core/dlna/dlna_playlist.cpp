@@ -2,9 +2,9 @@
 #ifdef USE_DLNA
 
 #include "dlna_playlist.h"
+#include "../config.h"
 #include <string.h>
 #include <strings.h>
-#include <Preferences.h>
 #include <esp_heap_caps.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
@@ -21,45 +21,32 @@ static uint32_t s_pageStart = UINT32_MAX;
 static uint32_t s_currentTrack = 0;
 static SemaphoreHandle_t s_pageMutex = nullptr;
 
-static const char* DLNA_PREF_NAMESPACE = "yoradio_dlna";
-
 void dlnaLoadResumeState(DlnaResumeState& state) {
   memset(&state, 0, sizeof(state));
-  state.lastTrack = 1;
-  Preferences prefs;
-  if (!prefs.begin(DLNA_PREF_NAMESPACE, true)) return;
-  prefs.getString("server_usn", state.serverUsn, sizeof(state.serverUsn));
-  prefs.getString("server_loc", state.serverLocation, sizeof(state.serverLocation));
-  prefs.getString("playlist_id", state.playlistObjectId, sizeof(state.playlistObjectId));
-  state.lastTrack = prefs.getUShort("last_track", 1);
-  prefs.end();
+  strlcpy(state.serverUsn, config.store.dlnaServerUsn, sizeof(state.serverUsn));
+  strlcpy(state.serverLocation, config.store.dlnaServerLocation, sizeof(state.serverLocation));
+  strlcpy(state.playlistObjectId, config.store.dlnaPlaylistObjectId, sizeof(state.playlistObjectId));
+  state.lastTrack = config.store.dlnaLastTrack ? config.store.dlnaLastTrack : 1;
 }
 
 void dlnaSaveResumeServer(const DlnaServer& server) {
-  Preferences prefs;
-  if (!prefs.begin(DLNA_PREF_NAMESPACE, false)) return;
-  prefs.putString("server_usn", server.usn);
-  prefs.putString("server_loc", server.location);
+  config.saveValue(config.store.dlnaServerUsn, server.usn, sizeof(config.store.dlnaServerUsn), false);
+  config.saveValue(config.store.dlnaServerLocation, server.location, sizeof(config.store.dlnaServerLocation), false);
   // A playlist object ID is scoped to its server; invalidate the old one.
-  prefs.remove("playlist_id");
-  prefs.putUShort("last_track", 1);
-  prefs.end();
+  config.saveValue(config.store.dlnaPlaylistObjectId, "", sizeof(config.store.dlnaPlaylistObjectId), false);
+  config.saveValue(&config.store.dlnaLastTrack, (uint16_t)1);
 }
 
 void dlnaSaveResumePlaylist(const char* objectId, uint16_t track) {
-  Preferences prefs;
-  if (!prefs.begin(DLNA_PREF_NAMESPACE, false)) return;
-  if (objectId && objectId[0]) prefs.putString("playlist_id", objectId);
-  else prefs.remove("playlist_id");
-  prefs.putUShort("last_track", track ? track : 1);
-  prefs.end();
+  config.saveValue(config.store.dlnaPlaylistObjectId,
+                   objectId && objectId[0] ? objectId : "",
+                   sizeof(config.store.dlnaPlaylistObjectId), false);
+  config.saveValue(&config.store.dlnaLastTrack, (uint16_t)(track ? track : 1));
 }
 
 void dlnaSaveResumeTrack(uint16_t track) {
-  Preferences prefs;
-  if (!prefs.begin(DLNA_PREF_NAMESPACE, false)) return;
-  if (prefs.isKey("playlist_id")) prefs.putUShort("last_track", track ? track : 1);
-  prefs.end();
+  if (config.store.dlnaPlaylistObjectId[0])
+    config.saveValue(&config.store.dlnaLastTrack, (uint16_t)(track ? track : 1));
 }
 
 uint8_t dlnaDiscoverServers(uint32_t timeoutMs) {
