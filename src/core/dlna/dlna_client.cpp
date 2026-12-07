@@ -542,7 +542,7 @@ bool DlnaClient::browse(const String& controlUrl, const String& objectId,
   }
 
   size_t used = 0;
-  Stream* stream = http.getStreamPtr();
+  NetworkClient* stream = http.getStreamPtr();
   uint32_t lastData = millis();
   bool tooLarge = false;
   uint32_t loadTime = millis();
