@@ -164,3 +164,63 @@ Connect using the ESP32 IP address, port 21, the configured username/password, a
 
 
 After a successful FTP upload (`STOR` or `APPE`), delete (`DELE`) or rename (`RNTO`), the firmware rebuilds yoRadio's SD playlist and index files after the 5-second idle debounce (`/data/playlistsd.csv` and `/data/indexsd.dat`, as defined by the project configuration). This makes supported audio files visible without rebooting when yoRadio is operating in SD-card playback mode. In WEB playback mode yoRadio intentionally uses its separate SPIFFS web-radio playlist, so files on SD are not added to that web-radio station list. The SD playlist scanner currently indexes MP3, M4A, AAC, WAV and FLAC files; other file types are not added to the audio station list.
+
+## REC – recording internet radio / Nagrywanie radia internetowego
+
+### English
+
+The REC function records the currently playing internet radio stream directly to the SD card. The stream is saved in its original audio format, without re-encoding, so the recording retains the format and quality supplied by the radio station.
+
+**Basic operation:**
+- Insert an SD card and make sure it is available to the player.
+- Start playback of an internet radio station in **WEB** mode.
+- Press the **REC** button in the web interface to start recording. Press it again to stop.
+- Recording can also be controlled from the serial/CLI interface with `recstart` and `recstop`.
+- Recordings are stored in the `/RECORDINGS` directory. The firmware creates a filename containing the station number and recording date/time.
+
+REC is available only in **WEB** mode. The recording control is hidden/disabled in **SD** and **DLNA** modes. An SD card with sufficient free space is required.
+
+### Polski
+
+Funkcja REC nagrywa aktualnie odtwarzany strumień radia internetowego bezpośrednio na kartę SD. Strumień jest zapisywany w oryginalnym formacie audio, bez ponownego kodowania, dzięki czemu nagranie zachowuje format i jakość nadawaną przez stację.
+
+**Podstawowa obsługa:**
+- Włóż kartę SD i upewnij się, że jest dostępna dla odtwarzacza.
+- Uruchom odtwarzanie stacji internetowej w trybie **WEB**.
+- Naciśnij przycisk **REC** w interfejsie WWW, aby rozpocząć nagrywanie. Ponowne naciśnięcie zatrzymuje nagrywanie.
+- Nagrywaniem można sterować również przez interfejs szeregowy/CLI poleceniami `recstart` i `recstop`.
+- Nagrania są zapisywane w katalogu `/RECORDINGS`. Nazwa pliku zawiera numer stacji oraz datę i godzinę nagrania.
+
+REC działa wyłącznie w trybie **WEB**. Przycisk nagrywania jest ukryty/nieaktywny w trybach **SD** i **DLNA**. Do nagrywania potrzebna jest karta SD z odpowiednią ilością wolnego miejsca.
+
+---
+
+## DLNA – playback from a local media server / Odtwarzanie z lokalnego serwera multimediów
+
+### English
+
+DLNA mode allows yoRadio to discover and play audio files shared by a UPnP/DLNA media server on the local network (for example, a NAS running MiniDLNA). Audio is streamed over the network; an SD card is **not** required.
+
+**Basic operation:**
+- Make sure the media server is running, its library is available, and the ESP32 is connected to the same local network.
+- Switch the player to **DLNA** mode using the mode-selection control.
+- Open the DLNA browser in the web interface, select a discovered media server, and browse its shared folders.
+- Select a folder containing audio tracks, then choose a track to start playback. The tracks in the selected folder are treated as a playlist.
+- Folder browsing is non-recursive: subfolders are not automatically merged into the current playlist. Open a subfolder separately to browse its contents.
+- Use the mode-selection control to return to **WEB** radio or **SD** playback.
+
+The available servers and files depend on the UPnP/DLNA server configuration and on the audio formats supported by the firmware.
+
+### Polski
+
+Tryb DLNA pozwala wyszukiwać i odtwarzać pliki audio udostępniane przez serwer multimediów UPnP/DLNA w sieci lokalnej (na przykład NAS z MiniDLNA). Dźwięk jest przesyłany przez sieć — karta SD **nie jest wymagana**.
+
+**Podstawowa obsługa:**
+- Upewnij się, że serwer multimediów działa, jego biblioteka jest dostępna, a ESP32 jest podłączony do tej samej sieci lokalnej.
+- Przełącz odtwarzacz w tryb **DLNA** za pomocą przełącznika trybu pracy.
+- Otwórz przeglądarkę DLNA w interfejsie WWW, wybierz znaleziony serwer i przejdź do udostępnionych katalogów.
+- Wybierz katalog zawierający utwory audio, a następnie wybierz utwór do odtworzenia. Utwory z wybranego katalogu tworzą playlistę.
+- Przeglądanie katalogów nie jest rekurencyjne: podkatalogi nie są automatycznie dołączane do bieżącej playlisty. Aby zobaczyć ich zawartość, należy wejść do podkatalogu osobno.
+- Za pomocą przełącznika trybu możesz wrócić do radia **WEB** lub odtwarzania z karty **SD**.
+
+Dostępność serwerów i plików zależy od konfiguracji serwera UPnP/DLNA oraz formatów audio obsługiwanych przez firmware.
