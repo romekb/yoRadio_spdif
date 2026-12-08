@@ -91,4 +91,33 @@ const char weatherFmt[] PROGMEM = "%s, %.1f\011C \007 %d hPa \007 %d%%";
 const char weatherUnits[] PROGMEM = "metric"; /* standard, metric, imperial */
 const char weatherLang[] PROGMEM = "hu";      /* https://openweathermap.org/current#multi */
 
+
+// DLNA browser strings
+const char dlna_title[] PROGMEM = "DLNA médiatár";
+const char dlna_connecting[] PROGMEM = "Csatlakozás...";
+const char dlna_searchServers[] PROGMEM = "Szerverek keresése";
+const char dlna_returnPlayer[] PROGMEM = "Vissza a lejátszóhoz";
+const char dlna_back[] PROGMEM = "Vissza";
+const char dlna_root[] PROGMEM = "Gyökérmappa";
+const char dlna_playFolder[] PROGMEM = "Mappa lejátszása";
+const char dlna_previous[] PROGMEM = "Előző";
+const char dlna_next[] PROGMEM = "Következő";
+const char dlna_emptyFolder[] PROGMEM = "Ez a mappa üres.";
+const char dlna_noServers[] PROGMEM = "Nem található DLNA-szerver.";
+const char dlna_detectedServers[] PROGMEM = "Észlelt szerverek:";
+const char dlna_selectServer[] PROGMEM = "Válasszon szervert:";
+const char dlna_connectedSearching[] PROGMEM = "Csatlakoztatva. DLNA-szerverek keresése...";
+const char dlna_switchToDlna[] PROGMEM = "Váltson DLNA módra, majd keressen szervereket.";
+const char dlna_wsDisconnected[] PROGMEM = "A WebSocket kapcsolat megszakadt. Frissítse az oldalt az újracsatlakozáshoz.";
+const char dlna_wsError[] PROGMEM = "WebSocket kapcsolódási hiba.";
+const char dlna_dlnaError[] PROGMEM = "DLNA hiba";
+const char dlna_usingSelected[] PROGMEM = "Az utoljára kiválasztott DLNA-szerver használata.";
+const char dlna_connectingTo[] PROGMEM = "Csatlakozás ehhez:";
+const char dlna_folderLoaded[] PROGMEM = "A mappa tartalma betöltve.";
+const char dlna_playlistOpened[] PROGMEM = "Lejátszási lista megnyitva:";
+const char dlna_tracksSuffix[] PROGMEM = "szám. Lejátszás indítása.";
+const char dlna_open[] PROGMEM = "Megnyitás";
+const char dlna_noEntries[] PROGMEM = "Nincs elem";
+const char dlna_of[] PROGMEM = "/";
+const char dlna_mediaServer[] PROGMEM = "Médiakiszolgáló";
 #endif
