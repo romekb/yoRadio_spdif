@@ -174,7 +174,7 @@ The REC function records the currently playing internet radio stream directly to
 **Basic operation:**
 - Insert an SD card and make sure it is available to the player.
 - Start playback of an internet radio station in **WEB** mode.
-- Press the **REC** button in the web interface or the assigned **REC** key on an IR remote to start recording. Press the same control again to stop.
+- Press the **REC** button in the web interface or the assigned **REC** key on an IR remote to start recording. Press the same control again to stop. Recording is indicated on the LCD by a flashing red circle. Its position on the LCD is defined in the "config" files for the respective displays. This is currently implemented for the AXS display and for displays with a resolution of 320x240.
 - To use an IR remote, first teach yoRadio the remote's REC button code using the IR learning function, and assign it to the **REC** command.
 - Recording can also be controlled from the serial/CLI interface with `recstart` and `recstop`.
 - Recordings are stored in the `/RECORDINGS` directory. The firmware creates a filename containing the station number and recording date/time.
@@ -190,7 +190,7 @@ Funkcja REC nagrywa aktualnie odtwarzany strumień radia internetowego bezpośre
 **Podstawowa obsługa:**
 - Włóż kartę SD i upewnij się, że jest dostępna dla odtwarzacza.
 - Uruchom odtwarzanie stacji internetowej w trybie **WEB**.
-- Naciśnij przycisk **REC** w interfejsie WWW lub przypisany przycisk **REC** na pilocie IR, aby rozpocząć nagrywanie. Ponowne naciśnięcie tego samego przycisku zatrzymuje nagrywanie.
+- Naciśnij przycisk **REC** w interfejsie WWW lub przypisany przycisk **REC** na pilocie IR, aby rozpocząć nagrywanie. Ponowne naciśnięcie tego samego przycisku zatrzymuje nagrywanie. Nagrywanie sygnalizowane jest na LCD migającym czerwonym kółkiem. Położenie na LCD definiuje się w plikach "config" poszczególnych wyświetlaczy. Aktualnie zrobione jest dla wyświetlacza AXS oraz dla tych o rozdzielczości 320x240.
 - Aby korzystać z pilota, najpierw naucz yoRadio kodu przycisku REC za pomocą funkcji uczenia pilota IR i przypisz go do komendy **REC**.
 - Nagrywaniem można sterować również przez interfejs szeregowy/CLI poleceniami `recstart` i `recstop`.
 - Nagrania są zapisywane w katalogu `/RECORDINGS`. Nazwa pliku zawiera numer stacji oraz datę i godzinę nagrania.
