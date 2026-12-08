@@ -1966,6 +1966,11 @@ int Audio::read_M4A_Header(uint8_t *data, size_t len) {
         }
         int m4a  = specialIndexOf(data, "M4A ", 20);
         int isom = specialIndexOf(data, "isom", 20);
+        // [M4A-DIAG-BEGIN] Report the MP4 major brand rejected/accepted by the parser.
+        AUDIO_INFO("[M4A-DIAG] ftyp atomSize=%lu brand=%02X %02X %02X %02X compatible=%d m4a=%d isom=%d len=%u",
+              (unsigned long)atomsize, data[8], data[9], data[10], data[11],
+              (int)(data[12] << 24 | data[13] << 16 | data[14] << 8 | data[15]), m4a, isom, (unsigned)len);
+        // [M4A-DIAG-END]
 
         if((m4a !=8) && (isom != 8)){
             log_e("subtype 'MA4 ' or 'isom' expected, but found '%s '", (data + 8));
