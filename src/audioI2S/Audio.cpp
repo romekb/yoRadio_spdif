@@ -2004,9 +2004,17 @@ int Audio::read_M4A_Header(uint8_t *data, size_t len) {
     }
     // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
     if(m_controlCounter == M4A_CHK) { /* check  Tag */
+        if(len < 8) return 0;
         atomsize = bigEndian(data, 4); // length of this atom
-        AUDIO_INFO("[M4A-DIAG] CHK atom type=%.4s size=%lu len=%u",
-              (const char*)(data + 4), (unsigned long)atomsize, (unsigned)len);
+        AUDIO_INFO("[M4A-DIAG] CHK bytes=%02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X size=%lu len=%u",
+              data[0], data[1], data[2], data[3], data[4], data[5], data[6], data[7],
+              data[8], data[9], data[10], data[11], data[12], data[13], data[14], data[15],
+              (unsigned long)atomsize, (unsigned)len);
+        if(atomsize < 8) {
+            AUDIO_INFO("[M4A-DIAG] invalid atom header after MOOV; parser stopped");
+            stopSong();
+            return -1;
+        }
         if(specialIndexOf(data, "moov", 10) == 4) {
             m_controlCounter = M4A_MOOV;
             return 0;
