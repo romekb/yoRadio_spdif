@@ -2197,10 +2197,14 @@ int Audio::read_M4A_Header(uint8_t *data, size_t len) {
                 if(i == 10) sprintf(chbuf, "Album Artist: %s", value);
                 if(i == 11) sprintf(chbuf, "Types of: %s", value);
                 if(chbuf[0] != 0) {
-                    if(audio_id3data) audio_id3data(chbuf);
-                    if(i == 0 && audio_id3title) audio_id3title(value);
+                    // Forward the raw metadata value to the dedicated handlers.
+                    // The formatted label is only for the diagnostic ID3 log.
+                    if(i == 0) {
+                        if(audio_id3title) audio_id3title(value);
+                        if(audio_showstreamtitle) audio_showstreamtitle(value);
+                    }
                     if(i == 1 && audio_id3artist) audio_id3artist(value);
-                    if(i == 0 && audio_showstreamtitle) audio_showstreamtitle(chbuf);
+                    if(audio_id3data) audio_id3data(chbuf);
                 }
             }
         }
