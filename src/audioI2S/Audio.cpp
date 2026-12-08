@@ -2170,6 +2170,9 @@ int Audio::read_M4A_Header(uint8_t *data, size_t len) {
     if(m_controlCounter == M4A_ILST) {  // ilst
         const char info[12][6] = { "nam\0", "ART\0", "alb\0", "too\0",  "cmt\0",  "wrt\0",
                                    "tmpo\0", "trkn\0","day\0", "cpil\0", "aART\0", "gen\0"};
+        char trackTitle[BUFLEN] = {0};
+        char trackArtist[BUFLEN] = {0};
+        char trackAlbum[BUFLEN] = {0};
         int offset;
         for(int i=0; i < 12; i++){
             offset = specialIndexOf(data, info[i], len, true);  // seek info[] with '\0'
@@ -2183,35 +2186,45 @@ int Audio::read_M4A_Header(uint8_t *data, size_t len) {
                 memcpy(value, data + offset, tmp);
                 value[tmp] = 0;
                 latinToUTF8(value, sizeof(value));
+                if(i == 0) strlcpy(trackTitle, value, sizeof(trackTitle));
+                if(i == 1) strlcpy(trackArtist, value, sizeof(trackArtist));
+                if(i == 2) strlcpy(trackAlbum, value, sizeof(trackAlbum));
                 chbuf[0] = 0;
-                if(i == 0)  sprintf(chbuf, "Title: %s", value);
-                if(i == 1)  sprintf(chbuf, "Artist: %s", value);
-                if(i == 2)  sprintf(chbuf, "Album: %s", value);
-                if(i == 3)  sprintf(chbuf, "Encoder: %s", value);
-                if(i == 4)  sprintf(chbuf, "Comment: %s", value);
-                if(i == 5)  sprintf(chbuf, "Composer: %s", value);
-                if(i == 6)  sprintf(chbuf, "BPM: %s", value);
-                if(i == 7)  sprintf(chbuf, "Track Number: %s", value);
-                if(i == 8)  sprintf(chbuf, "Year: %s", value);
-                if(i == 9)  sprintf(chbuf, "Compile: %s", value);
-                if(i == 10) sprintf(chbuf, "Album Artist: %s", value);
-                if(i == 11) sprintf(chbuf, "Types of: %s", value);
+                if(i == 0)  snprintf(chbuf, sizeof(chbuf), "Title: %s", value);
+                if(i == 1)  snprintf(chbuf, sizeof(chbuf), "Artist: %s", value);
+                if(i == 2)  snprintf(chbuf, sizeof(chbuf), "Album: %s", value);
+                if(i == 3)  snprintf(chbuf, sizeof(chbuf), "Encoder: %s", value);
+                if(i == 4)  snprintf(chbuf, sizeof(chbuf), "Comment: %s", value);
+                if(i == 5)  snprintf(chbuf, sizeof(chbuf), "Composer: %s", value);
+                if(i == 6)  snprintf(chbuf, sizeof(chbuf), "BPM: %s", value);
+                if(i == 7)  snprintf(chbuf, sizeof(chbuf), "Track Number: %s", value);
+                if(i == 8)  snprintf(chbuf, sizeof(chbuf), "Year: %s", value);
+                if(i == 9)  snprintf(chbuf, sizeof(chbuf), "Compile: %s", value);
+                if(i == 10) snprintf(chbuf, sizeof(chbuf), "Album Artist: %s", value);
+                if(i == 11) snprintf(chbuf, sizeof(chbuf), "Types of: %s", value);
                 if(chbuf[0] != 0) {
-                    // Forward the raw metadata value to the dedicated handlers.
-                    // The formatted label is only for the diagnostic ID3 log.
-                    if(i == 0) {
-                        if(audio_id3title) audio_id3title(value);
-                        if(audio_showstreamtitle) audio_showstreamtitle(value);
-                    }
+                    // Update the station name from the artist, but defer the displayed
+                    // title until all three fields are available.
+                    if(i == 0 && audio_id3title) audio_id3title(value);
                     if(i == 1 && audio_id3artist) audio_id3artist(value);
                     if(audio_id3data) audio_id3data(chbuf);
                 }
             }
         }
+        // Match the MP3 ID3v1 display format: title - artist, album.
+        if(trackTitle[0] && audio_showstreamtitle) {
+            char displayTitle[BUFLEN * 3 + 8];
+            snprintf(displayTitle, sizeof(displayTitle), "%s%s%s%s%s",
+                     trackTitle,
+                     trackArtist[0] ? " - " : "",
+                     trackArtist,
+                     trackAlbum[0] ? ", " : "",
+                     trackAlbum);
+            audio_showstreamtitle(displayTitle);
+        }
         m_controlCounter = M4A_MOOV;
         return 0;
     }
-    // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
     if(m_controlCounter == M4A_MDAT) {  // mdat
         m_audioDataSize = bigEndian(data, 4) -8; // length of this atom - strlen(M4A_MDAT)
         AUDIO_INFO( "Audio-Length: %u",m_audioDataSize);
