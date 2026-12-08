@@ -1964,16 +1964,25 @@ int Audio::read_M4A_Header(uint8_t *data, size_t len) {
             stopSong();
             return -1;
         }
-        int m4a  = specialIndexOf(data, "M4A ", 20);
-        int isom = specialIndexOf(data, "isom", 20);
-        // [M4A-DIAG-BEGIN] Report the MP4 major brand rejected/accepted by the parser.
-        AUDIO_INFO("[M4A-DIAG] ftyp atomSize=%lu brand=%02X %02X %02X %02X compatible=%d m4a=%d isom=%d len=%u",
-              (unsigned long)atomsize, data[8], data[9], data[10], data[11],
-              (int)(data[12] << 24 | data[13] << 16 | data[14] << 8 | data[15]), m4a, isom, (unsigned)len);
+        // Accept common ISO-BMFF brands used by M4A/MP4 audio files.
+        // A brand may be the major_brand at offset 8 or the first compatible_brand at offset 16.
+        const char* acceptedBrands[] = {"M4A ", "isom", "mp41", "mp42", "iso2", "iso3", "iso4", "iso5", "iso6"};
+        bool supportedBrand = false;
+        for(size_t i = 0; i < sizeof(acceptedBrands) / sizeof(acceptedBrands[0]); ++i) {
+            int brandPos = specialIndexOf(data, acceptedBrands[i], 20);
+            if(brandPos == 8 || brandPos == 16) {
+                supportedBrand = true;
+                break;
+            }
+        }
+        // [M4A-DIAG-BEGIN] Report the MP4 major brand and whether it is accepted.
+        AUDIO_INFO("[M4A-DIAG] ftyp atomSize=%lu majorBrand=%.4s compatibleBrand=%.4s supported=%u len=%u",
+              (unsigned long)atomsize, (const char*)(data + 8), (const char*)(data + 16),
+              supportedBrand ? 1U : 0U, (unsigned)len);
         // [M4A-DIAG-END]
 
-        if((m4a !=8) && (isom != 8)){
-            log_e("subtype 'MA4 ' or 'isom' expected, but found '%s '", (data + 8));
+        if(!supportedBrand) {
+            log_e("unsupported MP4 brand '%.4s'", (const char*)(data + 8));
             stopSong();
             return -1;
         }
