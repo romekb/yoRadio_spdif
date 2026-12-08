@@ -85,4 +85,33 @@ const char       weatherFmt[]    PROGMEM = "%s, %.1f\011C \007 pressure: %d hPa 
 const char     weatherUnits[]    PROGMEM = "metric";   /* standard, metric, imperial */
 const char      weatherLang[]    PROGMEM = "en";       /* https://openweathermap.org/current#multi */
 
+
+// DLNA browser strings
+const char dlna_title[] PROGMEM = "DLNA media library";
+const char dlna_connecting[] PROGMEM = "Connecting...";
+const char dlna_searchServers[] PROGMEM = "Search servers";
+const char dlna_returnPlayer[] PROGMEM = "Back to player";
+const char dlna_back[] PROGMEM = "Back";
+const char dlna_root[] PROGMEM = "Root folder";
+const char dlna_playFolder[] PROGMEM = "Play folder";
+const char dlna_previous[] PROGMEM = "Previous";
+const char dlna_next[] PROGMEM = "Next";
+const char dlna_emptyFolder[] PROGMEM = "This folder is empty.";
+const char dlna_noServers[] PROGMEM = "No DLNA servers found.";
+const char dlna_detectedServers[] PROGMEM = "Detected servers:";
+const char dlna_selectServer[] PROGMEM = "Select a server:";
+const char dlna_connectedSearching[] PROGMEM = "Connected. Searching for DLNA servers...";
+const char dlna_switchToDlna[] PROGMEM = "Switch the radio to DLNA mode, then search for servers.";
+const char dlna_wsDisconnected[] PROGMEM = "WebSocket disconnected. Refresh the page to reconnect.";
+const char dlna_wsError[] PROGMEM = "WebSocket connection error.";
+const char dlna_dlnaError[] PROGMEM = "DLNA error";
+const char dlna_usingSelected[] PROGMEM = "Using the previously selected DLNA server.";
+const char dlna_connectingTo[] PROGMEM = "Connecting to";
+const char dlna_folderLoaded[] PROGMEM = "Folder contents loaded.";
+const char dlna_playlistOpened[] PROGMEM = "Opened playlist:";
+const char dlna_tracksSuffix[] PROGMEM = "tracks. Starting playback.";
+const char dlna_open[] PROGMEM = "Open";
+const char dlna_noEntries[] PROGMEM = "No entries";
+const char dlna_of[] PROGMEM = "of";
+const char dlna_mediaServer[] PROGMEM = "Media server";
 #endif
