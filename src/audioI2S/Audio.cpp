@@ -3197,6 +3197,7 @@ void Audio::processWebFile() {
         byteCounter = 0;
         chunkSize = 0;
         audioDataCount = 0;
+        m_t0 = millis();
     }
 
     if(!m_contentlength) {log_e("webfile without contentlength!"); stopSong(); return;} // guard
