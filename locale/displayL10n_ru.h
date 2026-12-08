@@ -83,4 +83,33 @@ const char       weatherFmt[]    PROGMEM = "%s, %.1f\011C \007 давление:
 const char     weatherUnits[]    PROGMEM = "metric";   /* standard, metric, imperial */
 const char      weatherLang[]    PROGMEM = "ru";       /* https://openweathermap.org/current#multi */
 
+
+// DLNA browser strings
+const char dlna_title[] PROGMEM = "Медиатека DLNA";
+const char dlna_connecting[] PROGMEM = "Подключение...";
+const char dlna_searchServers[] PROGMEM = "Поиск серверов";
+const char dlna_returnPlayer[] PROGMEM = "Вернуться к плееру";
+const char dlna_back[] PROGMEM = "Назад";
+const char dlna_root[] PROGMEM = "Корневая папка";
+const char dlna_playFolder[] PROGMEM = "Воспроизвести папку";
+const char dlna_previous[] PROGMEM = "Предыдущая";
+const char dlna_next[] PROGMEM = "Следующая";
+const char dlna_emptyFolder[] PROGMEM = "Эта папка пуста.";
+const char dlna_noServers[] PROGMEM = "Серверы DLNA не найдены.";
+const char dlna_detectedServers[] PROGMEM = "Найдено серверов:";
+const char dlna_selectServer[] PROGMEM = "Выберите сервер:";
+const char dlna_connectedSearching[] PROGMEM = "Подключено. Поиск серверов DLNA...";
+const char dlna_switchToDlna[] PROGMEM = "Переключите радио в режим DLNA, затем выполните поиск серверов.";
+const char dlna_wsDisconnected[] PROGMEM = "Соединение WebSocket разорвано. Обновите страницу для повторного подключения.";
+const char dlna_wsError[] PROGMEM = "Ошибка соединения WebSocket.";
+const char dlna_dlnaError[] PROGMEM = "Ошибка DLNA";
+const char dlna_usingSelected[] PROGMEM = "Используется последний выбранный сервер DLNA.";
+const char dlna_connectingTo[] PROGMEM = "Подключение к";
+const char dlna_folderLoaded[] PROGMEM = "Содержимое папки загружено.";
+const char dlna_playlistOpened[] PROGMEM = "Открыт плейлист:";
+const char dlna_tracksSuffix[] PROGMEM = "треков. Начинаю воспроизведение.";
+const char dlna_open[] PROGMEM = "Открыть";
+const char dlna_noEntries[] PROGMEM = "Нет элементов";
+const char dlna_of[] PROGMEM = "из";
+const char dlna_mediaServer[] PROGMEM = "Медиасервер";
 #endif
