@@ -3132,15 +3132,7 @@ void Audio::processWebStream() {
             AUDIO_INFO("stream ready");
         }
         if(!f_stream) return;
-        // M4A is an MP4 container; extract its AAC payload before decoding.
-        // Live streams use processWebStream(), so parse the container header here
-        // just as processWebFile() does for finite HTTP files.
-        if(m_codec == CODEC_M4A && m_controlCounter != 100) {
-            if(InBuff.bufferFilled() > maxFrameSize) {
-                InBuff.bytesWasRead(readAudioHeader(InBuff.bufferFilled()));
-            }
-            return;
-        }
+
         if(m_codec == CODEC_OGG){ // log_i("determine correct codec here");
             uint8_t codec = determineOggCodec(InBuff.getReadPtr(), maxFrameSize);
             if(codec == CODEC_FLAC) {
@@ -3164,6 +3156,16 @@ void Audio::processWebStream() {
             stopSong();
             return;
         }
+    }
+
+    // Continue parsing buffered M4A data even when the TCP client has no new bytes.
+    // The parser may need several state-machine steps without additional network input.
+    if(!f_stream) return;
+    if(m_codec == CODEC_M4A && m_controlCounter != 100) {
+        if(InBuff.bufferFilled() > maxFrameSize) {
+            InBuff.bytesWasRead(readAudioHeader(InBuff.bufferFilled()));
+        }
+        return;
     }
 
     // play audio data - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
