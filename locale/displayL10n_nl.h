@@ -91,4 +91,33 @@ const char weatherFmt[] PROGMEM = "%s, %.1f\011C \007 %d hPa \007 %d%%";
 const char weatherUnits[] PROGMEM = "metric"; /* standard, metric, imperial */
 const char weatherLang[] PROGMEM = "nl";      /* https://openweathermap.org/current#multi */
 
+
+// DLNA browser strings
+const char dlna_title[] PROGMEM = "DLNA-mediabibliotheek";
+const char dlna_connecting[] PROGMEM = "Verbinden...";
+const char dlna_searchServers[] PROGMEM = "Servers zoeken";
+const char dlna_returnPlayer[] PROGMEM = "Terug naar speler";
+const char dlna_back[] PROGMEM = "Terug";
+const char dlna_root[] PROGMEM = "Hoofdmap";
+const char dlna_playFolder[] PROGMEM = "Map afspelen";
+const char dlna_previous[] PROGMEM = "Vorige";
+const char dlna_next[] PROGMEM = "Volgende";
+const char dlna_emptyFolder[] PROGMEM = "Deze map is leeg.";
+const char dlna_noServers[] PROGMEM = "Geen DLNA-servers gevonden.";
+const char dlna_detectedServers[] PROGMEM = "Gevonden servers:";
+const char dlna_selectServer[] PROGMEM = "Selecteer een server:";
+const char dlna_connectedSearching[] PROGMEM = "Verbonden. DLNA-servers zoeken...";
+const char dlna_switchToDlna[] PROGMEM = "Schakel de radio naar DLNA-modus en zoek daarna naar servers.";
+const char dlna_wsDisconnected[] PROGMEM = "WebSocket verbroken. Vernieuw de pagina om opnieuw te verbinden.";
+const char dlna_wsError[] PROGMEM = "WebSocket-verbindingsfout.";
+const char dlna_dlnaError[] PROGMEM = "DLNA-fout";
+const char dlna_usingSelected[] PROGMEM = "De laatst geselecteerde DLNA-server wordt gebruikt.";
+const char dlna_connectingTo[] PROGMEM = "Verbinden met";
+const char dlna_folderLoaded[] PROGMEM = "Mapinhoud geladen.";
+const char dlna_playlistOpened[] PROGMEM = "Afspeellijst geopend:";
+const char dlna_tracksSuffix[] PROGMEM = "nummers. Afspelen starten.";
+const char dlna_open[] PROGMEM = "Openen";
+const char dlna_noEntries[] PROGMEM = "Geen items";
+const char dlna_of[] PROGMEM = "van";
+const char dlna_mediaServer[] PROGMEM = "Mediaserver";
 #endif
