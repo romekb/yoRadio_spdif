@@ -174,9 +174,12 @@ The REC function records the currently playing internet radio stream directly to
 **Basic operation:**
 - Insert an SD card and make sure it is available to the player.
 - Start playback of an internet radio station in **WEB** mode.
-- Press the **REC** button in the web interface to start recording. Press it again to stop.
+- Press the **REC** button in the web interface or the assigned **REC** key on an IR remote to start recording. Press the same control again to stop.
+- To use an IR remote, first teach yoRadio the remote's REC button code using the IR learning function, and assign it to the **REC** command.
 - Recording can also be controlled from the serial/CLI interface with `recstart` and `recstop`.
 - Recordings are stored in the `/RECORDINGS` directory. The firmware creates a filename containing the station number and recording date/time.
+
+**10-second retrospective buffer:** yoRadio continuously keeps approximately the latest 10 seconds of the incoming audio stream in PSRAM. When REC is started, this buffered audio is written to the beginning of the recording, followed by the live stream. This means the recording includes the moments just before the REC command — useful when you press REC a little late and want to avoid missing the beginning of a song or broadcast segment. The buffer becomes usable after the stream format and bitrate have been identified.
 
 REC is available only in **WEB** mode. The recording control is hidden/disabled in **SD** and **DLNA** modes. An SD card with sufficient free space is required.
 
@@ -187,9 +190,12 @@ Funkcja REC nagrywa aktualnie odtwarzany strumień radia internetowego bezpośre
 **Podstawowa obsługa:**
 - Włóż kartę SD i upewnij się, że jest dostępna dla odtwarzacza.
 - Uruchom odtwarzanie stacji internetowej w trybie **WEB**.
-- Naciśnij przycisk **REC** w interfejsie WWW, aby rozpocząć nagrywanie. Ponowne naciśnięcie zatrzymuje nagrywanie.
+- Naciśnij przycisk **REC** w interfejsie WWW lub przypisany przycisk **REC** na pilocie IR, aby rozpocząć nagrywanie. Ponowne naciśnięcie tego samego przycisku zatrzymuje nagrywanie.
+- Aby korzystać z pilota, najpierw naucz yoRadio kodu przycisku REC za pomocą funkcji uczenia pilota IR i przypisz go do komendy **REC**.
 - Nagrywaniem można sterować również przez interfejs szeregowy/CLI poleceniami `recstart` i `recstop`.
 - Nagrania są zapisywane w katalogu `/RECORDINGS`. Nazwa pliku zawiera numer stacji oraz datę i godzinę nagrania.
+
+**10-sekundowy bufor wsteczny:** yoRadio stale przechowuje w PSRAM około 10 ostatnich sekund odbieranego strumienia audio. Po uruchomieniu REC zawartość tego bufora trafia na początek nagrania, a następnie zapisywany jest bieżący strumień. Dzięki temu nagranie obejmuje również chwilę przed naciśnięciem REC — przydaje się, gdy naciśniesz przycisk z niewielkim opóźnieniem i nie chcesz stracić początku utworu lub fragmentu audycji. Bufor jest dostępny po rozpoznaniu formatu strumienia i bitrate'u.
 
 REC działa wyłącznie w trybie **WEB**. Przycisk nagrywania jest ukryty/nieaktywny w trybach **SD** i **DLNA**. Do nagrywania potrzebna jest karta SD z odpowiednią ilością wolnego miejsca.
 
