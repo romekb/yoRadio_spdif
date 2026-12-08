@@ -1935,6 +1935,17 @@ int Audio::read_M4A_Header(uint8_t *data, size_t len) {
     static size_t audioDataPos = 0;
     static bool diagSkipReported = false;
 
+    // Initialize every new M4A file before honoring any pending skip from the previous file.
+    if(m_controlCounter == M4A_BEGIN) {  // init
+        headerSize = 0;
+        retvalue = 0;
+        atomsize = 0;
+        audioDataPos = 0;
+        diagSkipReported = false;
+        m_controlCounter = M4A_FTYP;
+        return 0;
+    }
+    // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
     if(retvalue) {
         if(!diagSkipReported) {
             AUDIO_INFO("[M4A-DIAG] skip begin state=%u remaining=%lu len=%u",
@@ -1953,15 +1964,6 @@ int Audio::read_M4A_Header(uint8_t *data, size_t len) {
             AUDIO_INFO("[M4A-DIAG] skip end state=%u consumed=%lu", m_controlCounter, (unsigned long)tmp);
             return tmp;
         }
-        return 0;
-    }
-    // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-    if(m_controlCounter == M4A_BEGIN) {  // init
-        headerSize = 0;
-        retvalue = 0;
-        atomsize = 0;
-        audioDataPos = 0;
-        m_controlCounter = M4A_FTYP;
         return 0;
     }
     // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
