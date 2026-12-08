@@ -1968,7 +1968,13 @@ int Audio::read_M4A_Header(uint8_t *data, size_t len) {
     }
     // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
     if(m_controlCounter == M4A_FTYP) { /* check_m4a_file */
+        if(len < 20) return 0;
         atomsize = bigEndian(data, 4); // length of first atom
+        if(atomsize < 16 || (m_contentlength && atomsize > m_contentlength)) {
+            AUDIO_INFO("[M4A] invalid ftyp atom size: %lu", (unsigned long)atomsize);
+            stopSong();
+            return -1;
+        }
         if(specialIndexOf(data, "ftyp", 10) != 4) {
             log_e("atom 'type' not found in header");
             stopSong();
@@ -2006,11 +2012,15 @@ int Audio::read_M4A_Header(uint8_t *data, size_t len) {
     if(m_controlCounter == M4A_CHK) { /* check  Tag */
         if(len < 8) return 0;
         atomsize = bigEndian(data, 4); // length of this atom
-        AUDIO_INFO("[M4A-DIAG] CHK bytes=%02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X size=%lu len=%u",
-              data[0], data[1], data[2], data[3], data[4], data[5], data[6], data[7],
-              data[8], data[9], data[10], data[11], data[12], data[13], data[14], data[15],
-              (unsigned long)atomsize, (unsigned)len);
-        if(atomsize < 8) {
+        if(len >= 16) {
+            AUDIO_INFO("[M4A-DIAG] CHK bytes=%02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X size=%lu len=%u",
+                  data[0], data[1], data[2], data[3], data[4], data[5], data[6], data[7],
+                  data[8], data[9], data[10], data[11], data[12], data[13], data[14], data[15],
+                  (unsigned long)atomsize, (unsigned)len);
+        } else {
+            AUDIO_INFO("[M4A-DIAG] CHK atom %.4s size=%lu len=%u", data + 4, (unsigned long)atomsize, (unsigned)len);
+        }
+        if(atomsize < 8 || (m_contentlength && atomsize > m_contentlength)) {
             AUDIO_INFO("[M4A-DIAG] invalid atom header after MOOV; parser stopped");
             stopSong();
             return -1;
@@ -2047,6 +2057,7 @@ int Audio::read_M4A_Header(uint8_t *data, size_t len) {
     // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
     if(m_controlCounter == M4A_MOOV) {  // moov
         // we are looking for track and ilst
+        if(len < 10) return 0;
         if(specialIndexOf(data, "trak", len) > 0){
             int offset = specialIndexOf(data, "trak", len);
             retvalue = offset;
@@ -2078,6 +2089,7 @@ int Audio::read_M4A_Header(uint8_t *data, size_t len) {
     if(m_controlCounter == M4A_TRAK) {  // trak
         if(specialIndexOf(data, "esds", len) > 0){
             int esds = specialIndexOf(data, "esds", len); // Packaging/Encapsulation And Setup Data
+            if(esds < 0 || (size_t)esds + 41 > len) { m_controlCounter = M4A_MOOV; return 0; }
             uint8_t *pos = data + esds;
             uint8_t len_of_OD  = *(pos + 12); // length of this OD (which includes the next 2 tags)
             (void)len_of_OD;
@@ -2136,6 +2148,7 @@ int Audio::read_M4A_Header(uint8_t *data, size_t len) {
         }
         if(specialIndexOf(data, "mp4a", len) > 0){
             int offset = specialIndexOf(data, "mp4a", len);
+            if(offset < 0 || (size_t)offset + 30 > len) { m_controlCounter = M4A_MOOV; return 0; }
             int channel = bigEndian(data + offset + 20, 2); // audio parameter must be set before starting
             int bps     = bigEndian(data + offset + 22, 2); // the aac decoder. There are RAW blocks only in m4a
             int srate   = bigEndian(data + offset + 26, 4); //
@@ -2161,12 +2174,15 @@ int Audio::read_M4A_Header(uint8_t *data, size_t len) {
         for(int i=0; i < 12; i++){
             offset = specialIndexOf(data, info[i], len, true);  // seek info[] with '\0'
             if(offset>0) {
-                offset += 19; if(*(data + offset) == 0) offset ++;
+                offset += 19; if((size_t)offset >= len) continue;
+                if(*(data + offset) == 0 && (size_t)(offset + 1) < len) offset++;
                 char value[256];
-                size_t tmp = strlen((const char*)data + offset);
-                if(tmp > 254) tmp = 254;
-                memcpy(value, (data + offset), tmp);
+                size_t tmp = 0;
+                while(tmp < 254 && (size_t)offset + tmp < len && data[offset + tmp] != 0) tmp++;
+                if(!tmp) continue;
+                memcpy(value, data + offset, tmp);
                 value[tmp] = 0;
+                latinToUTF8(value, sizeof(value));
                 chbuf[0] = 0;
                 if(i == 0)  sprintf(chbuf, "Title: %s", value);
                 if(i == 1)  sprintf(chbuf, "Artist: %s", value);
@@ -2182,6 +2198,9 @@ int Audio::read_M4A_Header(uint8_t *data, size_t len) {
                 if(i == 11) sprintf(chbuf, "Types of: %s", value);
                 if(chbuf[0] != 0) {
                     if(audio_id3data) audio_id3data(chbuf);
+                    if(i == 0 && audio_id3title) audio_id3title(value);
+                    if(i == 1 && audio_id3artist) audio_id3artist(value);
+                    if(i == 0 && audio_showstreamtitle) audio_showstreamtitle(chbuf);
                 }
             }
         }
