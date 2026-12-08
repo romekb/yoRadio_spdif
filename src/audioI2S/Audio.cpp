@@ -1252,26 +1252,7 @@ size_t Audio::readAudioHeader(uint32_t bytes){
         }
     }
     if(m_codec == CODEC_M4A){
-        // [M4A-DIAG-BEGIN] Header parser trace; remove all [M4A-DIAG] lines after diagnosis.
-        static uint8_t diagLastState = 255;
-        static size_t diagLastLen = 0;
-        uint8_t diagStateBefore = m_controlCounter;
-        if(diagLastState != diagStateBefore){
-            uint8_t* p = InBuff.getReadPtr();
-            AUDIO_INFO("[M4A-DIAG] header state=%u len=%u data=%02X %02X %02X %02X %02X %02X %02X %02X",
-                  diagStateBefore, (unsigned)bytes, p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7]);
-            diagLastState = diagStateBefore;
-        }
         int res = read_M4A_Header(InBuff.getReadPtr(), bytes);
-        if(m_controlCounter != diagStateBefore || res < 0){
-            AUDIO_INFO("[M4A-DIAG] header result=%d state=%u->%u len=%u", res, diagStateBefore, m_controlCounter, (unsigned)bytes);
-            diagLastState = m_controlCounter;
-        }
-        else if(res > 0 && (diagLastLen == 0 || bytes + 2048 <= diagLastLen || bytes >= diagLastLen + 2048)){
-            AUDIO_INFO("[M4A-DIAG] header consume=%d state=%u len=%u", res, m_controlCounter, (unsigned)bytes);
-        }
-        diagLastLen = bytes;
-        // [M4A-DIAG-END]
         if(res >= 0) bytesReaded = res;
         else{ // error, skip header
             m_controlCounter = 100;
@@ -1933,7 +1914,6 @@ int Audio::read_M4A_Header(uint8_t *data, size_t len) {
     static size_t retvalue = 0;
     static size_t atomsize = 0;
     static size_t audioDataPos = 0;
-    static bool diagSkipReported = false;
 
     // Initialize every new M4A file before honoring any pending skip from the previous file.
     if(m_controlCounter == M4A_BEGIN) {  // init
@@ -1941,17 +1921,11 @@ int Audio::read_M4A_Header(uint8_t *data, size_t len) {
         retvalue = 0;
         atomsize = 0;
         audioDataPos = 0;
-        diagSkipReported = false;
         m_controlCounter = M4A_FTYP;
         return 0;
     }
     // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
     if(retvalue) {
-        if(!diagSkipReported) {
-            AUDIO_INFO("[M4A-DIAG] skip begin state=%u remaining=%lu len=%u",
-                  m_controlCounter, (unsigned long)retvalue, (unsigned)len);
-            diagSkipReported = true;
-        }
         if(retvalue > len) { // if returnvalue > bufferfillsize
             if(len > InBuff.getMaxBlockSize()) len = InBuff.getMaxBlockSize();
             retvalue -= len; // and wait for more bufferdata
@@ -1960,8 +1934,6 @@ int Audio::read_M4A_Header(uint8_t *data, size_t len) {
         else {
             size_t tmp = retvalue;
             retvalue = 0;
-            diagSkipReported = false;
-            AUDIO_INFO("[M4A-DIAG] skip end state=%u consumed=%lu", m_controlCounter, (unsigned long)tmp);
             return tmp;
         }
         return 0;
@@ -1991,11 +1963,6 @@ int Audio::read_M4A_Header(uint8_t *data, size_t len) {
                 break;
             }
         }
-        // [M4A-DIAG-BEGIN] Report the MP4 major brand and whether it is accepted.
-        AUDIO_INFO("[M4A-DIAG] ftyp atomSize=%lu majorBrand=%.4s compatibleBrand=%.4s supported=%u len=%u",
-              (unsigned long)atomsize, (const char*)(data + 8), (const char*)(data + 16),
-              supportedBrand ? 1U : 0U, (unsigned)len);
-        // [M4A-DIAG-END]
 
         if(!supportedBrand) {
             log_e("unsupported MP4 brand '%.4s'", (const char*)(data + 8));
@@ -2012,16 +1979,7 @@ int Audio::read_M4A_Header(uint8_t *data, size_t len) {
     if(m_controlCounter == M4A_CHK) { /* check  Tag */
         if(len < 8) return 0;
         atomsize = bigEndian(data, 4); // length of this atom
-        if(len >= 16) {
-            AUDIO_INFO("[M4A-DIAG] CHK bytes=%02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X size=%lu len=%u",
-                  data[0], data[1], data[2], data[3], data[4], data[5], data[6], data[7],
-                  data[8], data[9], data[10], data[11], data[12], data[13], data[14], data[15],
-                  (unsigned long)atomsize, (unsigned)len);
-        } else {
-            AUDIO_INFO("[M4A-DIAG] CHK atom %.4s size=%lu len=%u", data + 4, (unsigned long)atomsize, (unsigned)len);
-        }
         if(atomsize < 8 || (m_contentlength && atomsize > m_contentlength)) {
-            AUDIO_INFO("[M4A-DIAG] invalid atom header after MOOV; parser stopped");
             stopSong();
             return -1;
         }
@@ -2076,11 +2034,9 @@ int Audio::read_M4A_Header(uint8_t *data, size_t len) {
 
         }
         if (atomsize > len -10){
-            AUDIO_INFO("[M4A-DIAG] MOOV remainder atomsize=%lu consume=%u", (unsigned long)atomsize, (unsigned)(len - 10));
             atomsize -= (len -10); headerSize += (len -10); retvalue = (len -10);
         }
         else {
-            AUDIO_INFO("[M4A-DIAG] MOOV end remaining=%lu", (unsigned long)atomsize);
             m_controlCounter = M4A_CHK; retvalue = atomsize; headerSize += atomsize;
         }
         return 0;
@@ -3293,11 +3249,6 @@ void Audio::processWebFile() {
         chunkSize = 0;
         audioDataCount = 0;
         m_t0 = millis();
-        // [M4A-DIAG-BEGIN]
-        if(m_codec == CODEC_M4A || m_expectedCodec == CODEC_M4A)
-            AUDIO_INFO("[M4A-DIAG] webfile start codec=%u expected=%u contentLength=%lu streamType=%u dataMode=%u",
-                  m_codec, m_expectedCodec, (unsigned long)m_contentlength, m_streamType, getDatamode());
-        // [M4A-DIAG-END]
     }
 
     if(!m_contentlength) {log_e("webfile without contentlength!"); stopSong(); return;} // guard
@@ -3348,11 +3299,6 @@ void Audio::processWebFile() {
         f_stream = true;  // ready to play the audio data
         uint16_t filltime = millis() - m_t0;
         AUDIO_INFO("stream ready\nbuffer filled in %d ms", filltime);
-        // [M4A-DIAG-BEGIN]
-        if(m_codec == CODEC_M4A)
-            AUDIO_INFO("[M4A-DIAG] buffer ready filled=%u codec=%u state=%u contentLength=%lu",
-                  (unsigned)InBuff.bufferFilled(), m_codec, m_controlCounter, (unsigned long)m_contentlength);
-        // [M4A-DIAG-END]
     }
 
     if(!f_stream) return;
@@ -4113,10 +4059,6 @@ bool Audio::parseContentType(char* ct) {
             return false;
             break;
     }
-    // [M4A-DIAG-BEGIN]
-    if(m_expectedCodec == CODEC_M4A || m_codec == CODEC_M4A)
-        AUDIO_INFO("[M4A-DIAG] content-type parsed expected=%u codec=%u playlist=%u", m_expectedCodec, m_codec, m_playlistFormat);
-    // [M4A-DIAG-END]
     return true;
 }
 //---------------------------------------------------------------------------------------------------------------------
@@ -4321,14 +4263,6 @@ int Audio::findNextSync(uint8_t* data, size_t len){
         nextSync = AACFindSyncWord(data, len);
     }
     if(m_codec == CODEC_M4A) {
-        // [M4A-DIAG-BEGIN]
-        static bool diagRawParamsLogged = false;
-        if(!diagRawParamsLogged){
-            AUDIO_INFO("[M4A-DIAG] raw AAC params forced: object=2 rate=44100 channels=1; parsed rate=%lu channels=%u",
-                  (unsigned long)getSampleRate(), getChannels());
-            diagRawParamsLogged = true;
-        }
-        // [M4A-DIAG-END]
         AACSetRawBlockParams(0, 2,44100, 1); m_f_playing = true; nextSync = 0;
     }
     if(m_codec == CODEC_FLAC) {
@@ -4446,18 +4380,7 @@ int Audio::sendBytes(uint8_t* data, size_t len) {
                              bytesLeft = 0; break;
         case CODEC_MP3:      ret = MP3Decode(data, &bytesLeft, m_outBuff, 0);           break;
         case CODEC_AAC:      ret = AACDecode(data, (int32_t*)&bytesLeft, m_outBuff);    break;
-        case CODEC_M4A: {
-                             static uint8_t diagDecodeCalls = 0;
-                             ret = AACDecode(data, (int32_t*)&bytesLeft, m_outBuff);
-                             // [M4A-DIAG-BEGIN]
-                             if(diagDecodeCalls < 12){
-                                 AUDIO_INFO("[M4A-DIAG] AACDecode #%u len=%u ret=%d consumed=%u remain=%u",
-                                       diagDecodeCalls, (unsigned)len, ret, (unsigned)(len - bytesLeft), (unsigned)bytesLeft);
-                                 diagDecodeCalls++;
-                             }
-                             // [M4A-DIAG-END]
-                             break;
-                         }
+        case CODEC_M4A:      ret = AACDecode(data, (int32_t*)&bytesLeft, m_outBuff); break;
         case CODEC_FLAC:     ret = FLACDecode(data, (int32_t*)&bytesLeft, m_outBuff);   break;
         case CODEC_OPUS:     ret = OPUSDecode(data, (int32_t*)&bytesLeft, m_outBuff);   break;
         case CODEC_VORBIS:   ret = VORBISDecode(data, (int32_t*)&bytesLeft, m_outBuff); break;
