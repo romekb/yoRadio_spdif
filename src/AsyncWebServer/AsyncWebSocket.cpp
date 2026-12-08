@@ -107,8 +107,9 @@ size_t webSocketSendFrame(AsyncClient *client, bool final, uint8_t opcode, bool 
     }
   }
   if(!client->send()){
-    //os_printf("error sending frame: %lu\n", headLen+len);
-    return 0;
+    // The complete WebSocket frame is already queued by client->add().
+    // _tcp_output() may fail temporarily without discarding queued TCP data.
+    // Report the payload as accepted so BasicMessage keeps its ACK accounting.
   }
   return len;
 }
@@ -339,14 +340,12 @@ AsyncWebSocketBasicMessage::~AsyncWebSocketBasicMessage() {
 
   size_t toSend = _len - _sent;
   size_t window = webSocketSendFrameWindow(client);
-
   if(window < toSend) {
       toSend = window;
   }
 
   _sent += toSend;
   _ack += toSend + ((toSend < 126)?2:4) + (_mask * 4);
-
   bool final = (_sent == _len);
   uint8_t* dPtr = (uint8_t*)(_data + (_sent - toSend));
   uint8_t opCode = (toSend && _sent == toSend)?_opcode:(uint8_t)WS_CONTINUATION;
@@ -516,12 +515,12 @@ void AsyncWebSocketClient::_onAck(size_t len, uint32_t time){
   if(len && !_messageQueue.isEmpty()){
     _messageQueue.front()->ack(len, time);
   }
-  _server->_cleanBuffers(); 
+  _server->_cleanBuffers();
   _runQueue();
 }
 
 void AsyncWebSocketClient::_onPoll(){
-  if(_client->canSend() && (!_controlQueue.isEmpty() || !_messageQueue.isEmpty())){
+  if(_client && _client->canSend() && (!_controlQueue.isEmpty() || !_messageQueue.isEmpty())){
     _runQueue();
   } else if(_keepAlivePeriod > 0 && _controlQueue.isEmpty() && _messageQueue.isEmpty() && (millis() - _lastMessageTime) >= _keepAlivePeriod){
     ping((uint8_t *)AWSC_PING_PAYLOAD, AWSC_PING_PAYLOAD_LEN);
@@ -529,9 +528,8 @@ void AsyncWebSocketClient::_onPoll(){
 }
 
 void AsyncWebSocketClient::_runQueue(){
-  while(!_messageQueue.isEmpty() && _messageQueue.front()->finished()){
+  while(!_messageQueue.isEmpty() && _messageQueue.front()->finished())
     _messageQueue.remove(_messageQueue.front());
-  }
 
   if(!_controlQueue.isEmpty() && (_messageQueue.isEmpty() || _messageQueue.front()->betweenFrames()) && webSocketSendFrameWindow(_client) > (size_t)(_controlQueue.front()->len() - 1)){
     _controlQueue.front()->send(_client);

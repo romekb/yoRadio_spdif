@@ -94,6 +94,7 @@ int cpuStatsGetLoad(uint8_t core) {
 uint8_t cpuStatsCoreCount() {
   return activeCores;
 }
+
 #else
 void cpuStatsBegin() {}
 void cpuStatsLoop() {}
