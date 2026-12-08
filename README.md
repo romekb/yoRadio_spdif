@@ -11,25 +11,27 @@ Obsługiwany jest standardowy układ ESP32 WROVER (lub WROOM + zewnętrzna pami�
 ** nie testowałem tych modeli TFT ale powinny działać.
 
 Co nowego lub się zmieniło:
+- Dodano odtwarzanie z serwerów DLNA będących w sieci lokalnej i wyszukiwanych po UPnP. Szczegółowy opis poniżej. Wymagane ponowne wgranie zawartości folderu data/www do SPIFFS, oraz odświeżenie cache przeglądarki.
+- Dodano funkcje REC (nagrywanie streamu w trybie WEB). Stream zapisywany jest w oryginalnym formacie na kartę SD do folderu /RECORDINGS. Wymagane ponowne wgranie zawartości folderu data/www do SPIFFS, oraz odświeżenie cache przeglądarki.
 - Poprawiono i ulepszono driver wyświetlacza AXS15231B (GUITION JC3248W535). Zmniejszone obciążenie procesora przez obsługę tego wyświetlacza.
 - Ulepszono obsługę SPDIF. Teraz stream SPDIF nie jest przerywany przy zmianie utworu lub przerwach w dekodowaniu. Wysyłana jest "cisza" poprawnie zakodowana w BMC.
 - Poprawa stabilności serwera WWW.
 - Dodano serwer FTP do przesyłania plików do/z karty SD. Szczegółowy opis poniżej.
-- Dodano przestakiwanie pomiędzy dwoma ostatnio wybranymi stacjami (recall). Nacisnienie przycisku "0" na pilocie przechodzi na poprzednio odtwarzaną stację.
+- Dodano przeskakiwanie pomiędzy dwoma ostatnio wybranymi stacjami (recall). Naciśnięcie przycisku "0" na pilocie przechodzi na poprzednio odtwarzaną stację.
 - Aktualizacja biblioteki obsługi pilota do wersji 2.9.0. Nareszcie pilot działa jak powinien. Polecam aktualizację każdemu kto używa pilota IR.
-- Włączanie/wyłączanie wyświetlania imienin z poziomu przeglądarki (strona ustawień). Wymagane ponowne wgranie zawartości folderu data/www do SPIFFS, oraz odświerzenie cache przeglądarki.
+- Włączanie/wyłączanie wyświetlania imienin z poziomu przeglądarki (strona ustawień). Wymagane ponowne wgranie zawartości folderu data/www do SPIFFS, oraz odświeżenie cache przeglądarki.
 - Dodany plugin monitorowania napięcia baterii (ikona stanu baterii) - w myoptions.h definiuje się pin ADC (#define BATT_MON_PIN) a resztę konfiguruje się w BattMon.h (w folderze plugins).
 - Poprawki kasowania VU metra
 - Dodano wyjście do załączania zewnętrznego wzmacniacza (#define PWR_SWITCH_PIN)
 - Pewniejszy odbiór sygnałów pilora IR - wyłączenie dekodowania HASH (w myoptions.h) oraz "max_skip" ustawiony na 4.
-- Dodany plugin obslugujacy diodę led WS2812 (np na płytkach SUPERMINI).
+- Dodany plugin obsługujący diodę led WS2812 (np na płytkach SUPERMINI).
 - Poprawiony VU meter.
 - Długie przyciśnięcie enkodera 1 w stanie STOP wyłącza radio.
 - Dodana obsługa wyświetlaczy 480x272 na chipach NV3041A - Guition JC4827W543.
 - Jak jest włączona opcja "Numbered playlist" to numer stacji jest również wyświetlany na ekranie playera (np 12:RMF FM)
 - W trybie wpisywania numerów z pilota przycisk * kasuje ostatnią cyfrę, a Next/Prew zwieksza i zmniejsza wybrany numer
-- Fajna animacja wyłączania (wejscie w sleep, POWER z pilota, lub długie nacisniecie touchscreena w trybie STOP)
-- Napisany od nowa driver AXS15231B, poprawki widżetu imienin, troche poprawek błędów oraz ulepszeń.
+- Fajna animacja wyłączania (wejście w sleep, POWER z pilota, lub długie naciśnięcie touchscreena w trybie STOP)
+- Napisany od nowa driver AXS15231B, poprawki widżetu imienin, trochę poprawek błędów oraz ulepszeń.
 - Poprawione migotanie czasu podczas pobierania czasu z NTP jeśli użyty jest moduł RTC.
 - Odblokowany VU widget na OLED'ach 128x64
 - Funkcja przewijania utworu odtwarzanego z karty SD przy pomocy enkodera 1. Wciśnij enkoder i obróć wciśnięty. Można puścić przycisk, i teraz obracając enkoder przewijamy utwór w przód/tył. Po 5 sekundach bezruchu enkoder wraca do standardowego trybu.
@@ -39,7 +41,7 @@ Co nowego lub się zmieniło:
 - Dodano obsługę wyświetlaczy AXS15231B z pojemnościowym zintegrowanym touchscteenem (moduł GUITION JC3248W535)
 - Lewo/Prawo na touchscreenie podczas odtwarzania z karty SD działa jako przewijanie utworu.
 - Odczyt ID3 tagów (również v1) z plików MP3 na karcie SD
-- W trybie odtwarzania z SD pasek głośności zmienia kolor i staje się w paskiem postępu ostwarzania utworu. Pokazywany jest też czas do końca utworu.
+- W trybie odtwarzania z SD pasek głośności zmienia kolor i staje się w paskiem postępu odtwarzania utworu. Pokazywany jest też czas do końca utworu.
 - Dodano opcje TS_MIRROR_X i TS_MIRROR_Y dla ustalenia prawidłowej orientacji touchscreena.
 - Więcej kontroli przez touchscreen. Klik u góry po lewej lub prawej - poprzednia/nastepna stacja, góra-środek - przełączanie WEB/SD, klik na dole po lewej/prawej - regulacja głośności z repetycją. W trybie playlisty klik prawo-góra daje -1/-10 na liście (-10 po przytrzymaniu), prawo-dół daje +1/+10 na liście (+10 po przytrzymaniu), a klik na lewej połowie ekranu zatwierdza wybór.
 - Dodano możliwość zmiany jasności wyświetlacza z pilota IR i touchscreena. Jak odtwarzanie jest zatrzymane to jasność regulują przyciski głoścości / lewo-prawo na touchscreenie.
@@ -81,6 +83,8 @@ Tested with ST7789 320x240 and 272x76 displays, AXS15231B and NV3041A 480x320 fr
 Standard ESP32 WROVER (or WROOM + External PSRAM) or ESP32-S3 is supported. PSRAM is required especially for AXS15231B display. The recommended version of the ESP32 package for Arduino is 3.0.7.
 
 What's new or changed:
+- Added playback from DLNA servers located on the local network, discovered via UPnP. See the detailed description below. Requires re-uploading the contents of the `data/www` folder to SPIFFS and clearing your browser cache.
+- Added a REC function (stream recording in WEB mode). The stream is saved in its original format to the `/RECORDINGS` folder on the SD card. Requires re-uploading the contents of the `data/www` folder to SPIFFS and clearing your browser cache.
 - The AXS15231B (GUITION JC3248W535) display driver has been fixed and improved. CPU load resulting from the operation of this display has been reduced.
 - Improved SPDIF handling. The SPDIF stream is no longer interrupted when changing tracks or during pauses in decoding; instead, "silence" encoded in the BMC format is transmitted.
 - Improved web server stability.
