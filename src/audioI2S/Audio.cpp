@@ -1458,8 +1458,6 @@ int Audio::read_FLAC_Header(uint8_t *data, size_t len) {
         else {
             size_t tmp = retvalue;
             retvalue = 0;
-            diagSkipReported = false;
-            AUDIO_INFO("[M4A-DIAG] skip end state=%u consumed=%lu", m_controlCounter, (unsigned long)tmp);
             return tmp;
         }
         return 0;
@@ -1951,6 +1949,8 @@ int Audio::read_M4A_Header(uint8_t *data, size_t len) {
         else {
             size_t tmp = retvalue;
             retvalue = 0;
+            diagSkipReported = false;
+            AUDIO_INFO("[M4A-DIAG] skip end state=%u consumed=%lu", m_controlCounter, (unsigned long)tmp);
             return tmp;
         }
         return 0;
