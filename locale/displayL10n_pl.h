@@ -103,4 +103,33 @@ const char       weatherFmt[]    PROGMEM = "%s, %.1f\011C \007 Ciśnienie: %d hP
 const char     weatherUnits[]    PROGMEM = "metric";   /* standard, metric, imperial */
 const char      weatherLang[]    PROGMEM = "pl";       /* https://openweathermap.org/current#multi */
 
+
+// DLNA browser strings
+const char dlna_title[] PROGMEM = "Biblioteka multimediów DLNA";
+const char dlna_connecting[] PROGMEM = "Łączenie...";
+const char dlna_searchServers[] PROGMEM = "Szukaj serwerów";
+const char dlna_returnPlayer[] PROGMEM = "Powrót do odtwarzacza";
+const char dlna_back[] PROGMEM = "Wstecz";
+const char dlna_root[] PROGMEM = "Katalog główny";
+const char dlna_playFolder[] PROGMEM = "Odtwarzaj folder";
+const char dlna_previous[] PROGMEM = "Poprzednia";
+const char dlna_next[] PROGMEM = "Następna";
+const char dlna_emptyFolder[] PROGMEM = "Ten folder jest pusty.";
+const char dlna_noServers[] PROGMEM = "Nie znaleziono serwerów DLNA.";
+const char dlna_detectedServers[] PROGMEM = "Wykryte serwery:";
+const char dlna_selectServer[] PROGMEM = "Wybierz serwer:";
+const char dlna_connectedSearching[] PROGMEM = "Połączono. Wyszukiwanie serwerów DLNA...";
+const char dlna_switchToDlna[] PROGMEM = "Przełącz radio w tryb DLNA, a następnie wyszukaj serwery.";
+const char dlna_wsDisconnected[] PROGMEM = "Rozłączono WebSocket. Odśwież stronę, aby połączyć ponownie.";
+const char dlna_wsError[] PROGMEM = "Błąd połączenia WebSocket.";
+const char dlna_dlnaError[] PROGMEM = "Błąd DLNA";
+const char dlna_usingSelected[] PROGMEM = "Używam ostatnio wybranego serwera DLNA.";
+const char dlna_connectingTo[] PROGMEM = "Łączenie z";
+const char dlna_folderLoaded[] PROGMEM = "Wczytano zawartość katalogu.";
+const char dlna_playlistOpened[] PROGMEM = "Otworzono playlistę:";
+const char dlna_tracksSuffix[] PROGMEM = "utworów. Rozpoczynam odtwarzanie.";
+const char dlna_open[] PROGMEM = "Otwórz";
+const char dlna_noEntries[] PROGMEM = "Brak pozycji";
+const char dlna_of[] PROGMEM = "z";
+const char dlna_mediaServer[] PROGMEM = "Serwer multimediów";
 #endif
