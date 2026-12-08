@@ -1458,6 +1458,8 @@ int Audio::read_FLAC_Header(uint8_t *data, size_t len) {
         else {
             size_t tmp = retvalue;
             retvalue = 0;
+            diagSkipReported = false;
+            AUDIO_INFO("[M4A-DIAG] skip end state=%u consumed=%lu", m_controlCounter, (unsigned long)tmp);
             return tmp;
         }
         return 0;
@@ -1933,8 +1935,14 @@ int Audio::read_M4A_Header(uint8_t *data, size_t len) {
     static size_t retvalue = 0;
     static size_t atomsize = 0;
     static size_t audioDataPos = 0;
+    static bool diagSkipReported = false;
 
     if(retvalue) {
+        if(!diagSkipReported) {
+            AUDIO_INFO("[M4A-DIAG] skip begin state=%u remaining=%lu len=%u",
+                  m_controlCounter, (unsigned long)retvalue, (unsigned)len);
+            diagSkipReported = true;
+        }
         if(retvalue > len) { // if returnvalue > bufferfillsize
             if(len > InBuff.getMaxBlockSize()) len = InBuff.getMaxBlockSize();
             retvalue -= len; // and wait for more bufferdata
@@ -1995,6 +2003,8 @@ int Audio::read_M4A_Header(uint8_t *data, size_t len) {
     // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
     if(m_controlCounter == M4A_CHK) { /* check  Tag */
         atomsize = bigEndian(data, 4); // length of this atom
+        AUDIO_INFO("[M4A-DIAG] CHK atom type=%.4s size=%lu len=%u",
+              (const char*)(data + 4), (unsigned long)atomsize, (unsigned)len);
         if(specialIndexOf(data, "moov", 10) == 4) {
             m_controlCounter = M4A_MOOV;
             return 0;
@@ -2044,8 +2054,14 @@ int Audio::read_M4A_Header(uint8_t *data, size_t len) {
             return 0;
 
         }
-        if (atomsize > len -10){atomsize -= (len -10); headerSize += (len -10); retvalue = (len -10);}
-        else {m_controlCounter = M4A_CHK; retvalue = atomsize; headerSize += atomsize;}
+        if (atomsize > len -10){
+            AUDIO_INFO("[M4A-DIAG] MOOV remainder atomsize=%lu consume=%u", (unsigned long)atomsize, (unsigned)(len - 10));
+            atomsize -= (len -10); headerSize += (len -10); retvalue = (len -10);
+        }
+        else {
+            AUDIO_INFO("[M4A-DIAG] MOOV end remaining=%lu", (unsigned long)atomsize);
+            m_controlCounter = M4A_CHK; retvalue = atomsize; headerSize += atomsize;
+        }
         return 0;
     }
     // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
