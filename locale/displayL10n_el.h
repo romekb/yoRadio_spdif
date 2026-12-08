@@ -89,4 +89,33 @@ const char       weatherFmt[]    PROGMEM = "%s, %.1f\011C \007 Πίεση: %d hP
 const char     weatherUnits[]    PROGMEM = "metric";   /* standard, metric, imperial */
 const char      weatherLang[]    PROGMEM = "el";       /* https://openweathermap.org/current#multi */
 
+
+// DLNA browser strings
+const char dlna_title[] PROGMEM = "Βιβλιοθήκη πολυμέσων DLNA";
+const char dlna_connecting[] PROGMEM = "Σύνδεση...";
+const char dlna_searchServers[] PROGMEM = "Αναζήτηση διακομιστών";
+const char dlna_returnPlayer[] PROGMEM = "Επιστροφή στο πρόγραμμα αναπαραγωγής";
+const char dlna_back[] PROGMEM = "Πίσω";
+const char dlna_root[] PROGMEM = "Ριζικός φάκελος";
+const char dlna_playFolder[] PROGMEM = "Αναπαραγωγή φακέλου";
+const char dlna_previous[] PROGMEM = "Προηγούμενο";
+const char dlna_next[] PROGMEM = "Επόμενο";
+const char dlna_emptyFolder[] PROGMEM = "Αυτός ο φάκελος είναι κενός.";
+const char dlna_noServers[] PROGMEM = "Δεν βρέθηκαν διακομιστές DLNA.";
+const char dlna_detectedServers[] PROGMEM = "Εντοπισμένοι διακομιστές:";
+const char dlna_selectServer[] PROGMEM = "Επιλέξτε διακομιστή:";
+const char dlna_connectedSearching[] PROGMEM = "Συνδέθηκε. Αναζήτηση διακομιστών DLNA...";
+const char dlna_switchToDlna[] PROGMEM = "Μεταβείτε στη λειτουργία DLNA και, στη συνέχεια, αναζητήστε διακομιστές.";
+const char dlna_wsDisconnected[] PROGMEM = "Η σύνδεση WebSocket διακόπηκε. Ανανεώστε τη σελίδα για επανασύνδεση.";
+const char dlna_wsError[] PROGMEM = "Σφάλμα σύνδεσης WebSocket.";
+const char dlna_dlnaError[] PROGMEM = "Σφάλμα DLNA";
+const char dlna_usingSelected[] PROGMEM = "Χρησιμοποιείται ο τελευταίος επιλεγμένος διακομιστής DLNA.";
+const char dlna_connectingTo[] PROGMEM = "Σύνδεση με";
+const char dlna_folderLoaded[] PROGMEM = "Το περιεχόμενο του φακέλου φορτώθηκε.";
+const char dlna_playlistOpened[] PROGMEM = "Άνοιγμα λίστας αναπαραγωγής:";
+const char dlna_tracksSuffix[] PROGMEM = "κομμάτια. Έναρξη αναπαραγωγής.";
+const char dlna_open[] PROGMEM = "Άνοιγμα";
+const char dlna_noEntries[] PROGMEM = "Δεν υπάρχουν στοιχεία";
+const char dlna_of[] PROGMEM = "από";
+const char dlna_mediaServer[] PROGMEM = "Διακομιστής πολυμέσων";
 #endif
