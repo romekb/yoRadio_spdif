@@ -9,6 +9,9 @@
 #include "recorder.h"
 #include "telnet.h"
 #include "display.h"
+#if defined(USE_DLNA)
+#include "../displays/tools/l10n.h"
+#endif
 #include "network.h"
 #include "mqtt.h"
 #include "controls.h"
@@ -560,6 +563,32 @@ void onWsEvent(AsyncWebSocket *server, AsyncWebSocketClient *client, AwsEventTyp
       break;
   }
 }
+#if defined(USE_DLNA)
+static void appendDlnaJsString(String& output, const char* value) {
+  output += '"';
+  while (*value) {
+    const uint8_t c = (uint8_t)*value++;
+    switch (c) {
+      case '"': output += '\\'; output += '"'; break;
+      case '\\': output += '\\'; output += '\\'; break;
+      case '\b': output += '\\'; output += 'b'; break;
+      case '\f': output += '\\'; output += 'f'; break;
+      case '\n': output += '\\'; output += 'n'; break;
+      case '\r': output += '\\'; output += 'r'; break;
+      case '\t': output += '\\'; output += 't'; break;
+      default:
+        if (c < 0x20) {
+          char escaped[7];
+          snprintf(escaped, sizeof(escaped), "\\u%04x", c);
+          output += escaped;
+        } else output += (char)c;
+        break;
+    }
+  }
+  output += '"';
+}
+#endif
+
 void handleNotFound(AsyncWebServerRequest * request) {
 #if defined(HTTP_USER) && defined(HTTP_PASS)
   if(network.status == CONNECTED)
@@ -641,6 +670,56 @@ void handleNotFound(AsyncWebServerRequest * request) {
     }
   }// if (request->method() == HTTP_POST)
   
+#if defined(USE_DLNA)
+  if (request->url() == "/dlna_lang.js") {
+    String language;
+    language.reserve(1300);
+#if L10N_LANGUAGE == RU
+    language = "var DLNA_LANG={\"lang\":\"ru\",";
+#elif L10N_LANGUAGE == HU
+    language = "var DLNA_LANG={\"lang\":\"hu\",";
+#elif L10N_LANGUAGE == PL
+    language = "var DLNA_LANG={\"lang\":\"pl\",";
+#elif L10N_LANGUAGE == NL
+    language = "var DLNA_LANG={\"lang\":\"nl\",";
+#elif L10N_LANGUAGE == EL
+    language = "var DLNA_LANG={\"lang\":\"el\",";
+#else
+    language = "var DLNA_LANG={\"lang\":\"en\",";
+#endif
+    const char* keys[] = {
+      "title", "connecting", "searchServers", "returnPlayer", "back", "root",
+      "playFolder", "previous", "next", "emptyFolder", "noServers",
+      "detectedServers", "selectServer", "connectedSearching", "switchToDlna",
+      "wsDisconnected", "wsError", "dlnaError", "usingSelected", "connectingTo",
+      "folderLoaded", "playlistOpened", "tracksSuffix", "open", "noEntries",
+      "of", "mediaServer"
+    };
+    const char* values[] = {
+      LANG::dlna_title, LANG::dlna_connecting, LANG::dlna_searchServers,
+      LANG::dlna_returnPlayer, LANG::dlna_back, LANG::dlna_root,
+      LANG::dlna_playFolder, LANG::dlna_previous, LANG::dlna_next,
+      LANG::dlna_emptyFolder, LANG::dlna_noServers, LANG::dlna_detectedServers,
+      LANG::dlna_selectServer, LANG::dlna_connectedSearching, LANG::dlna_switchToDlna,
+      LANG::dlna_wsDisconnected, LANG::dlna_wsError, LANG::dlna_dlnaError,
+      LANG::dlna_usingSelected, LANG::dlna_connectingTo, LANG::dlna_folderLoaded,
+      LANG::dlna_playlistOpened, LANG::dlna_tracksSuffix, LANG::dlna_open,
+      LANG::dlna_noEntries, LANG::dlna_of, LANG::dlna_mediaServer
+    };
+    for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); ++i) {
+      if (i) language += ',';
+      language += '"';
+      language += keys[i];
+      language += "\":";
+      appendDlnaJsString(language, values[i]);
+    }
+    language += "};";
+    AsyncWebServerResponse *response = request->beginResponse(200, "application/javascript; charset=utf-8", language);
+    response->addHeader("Cache-Control", "no-store");
+    request->send(response);
+    return;
+  }
+#endif
   if (request->url() == "/favicon.ico") {
     request->send(200, "image/x-icon", "data:,");
     return;
