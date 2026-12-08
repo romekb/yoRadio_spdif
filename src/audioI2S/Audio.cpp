@@ -3940,7 +3940,8 @@ bool Audio::parseContentType(char* ct) {
             if(audio_info) audio_info("format is mp3");
             break;
         case CT_AAC:
-            m_codec = CODEC_AAC;
+            // A .m4a URL is an MP4 container even if the server labels it audio/aac.
+            m_codec = (m_expectedCodec == CODEC_M4A) ? CODEC_M4A : CODEC_AAC;
             if(m_f_Log) { log_i("ContentType %s, format is aac", ct); }
             if(audio_info) audio_info("format is aac");
             break;
