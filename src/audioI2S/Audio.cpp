@@ -3132,6 +3132,15 @@ void Audio::processWebStream() {
             AUDIO_INFO("stream ready");
         }
         if(!f_stream) return;
+        // M4A is an MP4 container; extract its AAC payload before decoding.
+        // Live streams use processWebStream(), so parse the container header here
+        // just as processWebFile() does for finite HTTP files.
+        if(m_codec == CODEC_M4A && m_controlCounter != 100) {
+            if(InBuff.bufferFilled() > maxFrameSize) {
+                InBuff.bytesWasRead(readAudioHeader(InBuff.bufferFilled()));
+            }
+            return;
+        }
         if(m_codec == CODEC_OGG){ // log_i("determine correct codec here");
             uint8_t codec = determineOggCodec(InBuff.getReadPtr(), maxFrameSize);
             if(codec == CODEC_FLAC) {
