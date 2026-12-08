@@ -17,7 +17,7 @@
 #include "../displays/dspcore.h"
 #include "../displays/widgets/widgetsconfig.h" //BitrateFormat
 #if defined(USE_DLNA)
-#include "dlna/dlna_playlist.h"
+#include "../dlna/dlna_playlist.h"
 #endif
 
 #if DSP_MODEL==DSP_DUMMY

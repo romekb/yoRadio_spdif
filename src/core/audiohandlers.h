@@ -3,7 +3,7 @@
 #define AUDIOHANDLERS_H
 
 #if defined(USE_DLNA)
-#include "dlna/dlna_worker.h"
+#include "../dlna/dlna_worker.h"
 #endif
 
 //=============================================//

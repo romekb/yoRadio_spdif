@@ -13,7 +13,7 @@
 #include "core/controls.h"
 #include "core/ftpserver.h"
 #if defined(USE_DLNA)
-#include "core/dlna/dlna_worker.h"
+#include "dlna/dlna_worker.h"
 #endif
 //#include "core/mqtt.h"
 #include "core/optionschecker.h"

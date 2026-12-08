@@ -7,8 +7,8 @@
 #include "netserver.h"
 #include "recorder.h"
 #if defined(USE_DLNA)
-#include "dlna/dlna_playlist.h"
-#include "dlna/dlna_worker.h"
+#include "../dlna/dlna_playlist.h"
+#include "../dlna/dlna_worker.h"
 #endif
 #include "controls.h"
 #include "timekeeper.h"

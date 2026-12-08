@@ -10,7 +10,7 @@
 #include "network.h"
 #include "recorder.h"
 #if defined(USE_DLNA)
-#include "dlna/dlna_worker.h"
+#include "../dlna/dlna_worker.h"
 #endif
 
 #if DSP_MODEL==DSP_DUMMY
