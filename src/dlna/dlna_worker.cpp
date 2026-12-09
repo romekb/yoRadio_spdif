@@ -398,6 +398,7 @@ static void dlnaWorkerTask(void*) {
         response += String(trackCount);
         response += "}";
         dlnaSendToClient(job.clientId, response.c_str());
+        netserver.requestOnChange(PLAYLIST, 0);
         player.sendCommand({PR_PLAY, 1});
         break;
       }
@@ -477,6 +478,7 @@ static void dlnaWorkerTask(void*) {
         response += String(track);
         response += "}";
         websocket.textAll(response.c_str());
+        netserver.requestOnChange(PLAYLIST, 0);
         Serial.printf("[DLNA] Restored playlist at track %u/%lu\n", (unsigned)track, (unsigned long)trackCount);
         if(job.autoPlay) {
           Serial.printf("[DLNA][RESTORE] autoPlay enabled; queue PR_PLAY track=%u\n", (unsigned)track);
