@@ -11,6 +11,7 @@
 #define DSP_WIDTH       320
 #define TFT_FRAMEWDT    3
 #define MAX_WIDTH       DSP_WIDTH-TFT_FRAMEWDT*2
+#define REC_WIDGET_CONFIG { 300, 95, 6 } // { center X, center Y, radius }
 
 #define TITLE_FIX 0
 #define bootLogoTop     40

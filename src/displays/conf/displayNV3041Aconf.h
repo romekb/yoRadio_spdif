@@ -12,6 +12,8 @@
 #define DSP_HEIGHT      272
 #define TFT_FRAMEWDT    8
 #define MAX_WIDTH       DSP_WIDTH-TFT_FRAMEWDT*2
+#define REC_WIDGET_CONFIG { 160, 148, 11 } // { center X, center Y, radius }
+
 
 #if BITRATE_FULL
   #define TITLE_FIX 44
