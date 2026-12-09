@@ -59,21 +59,21 @@ const char *const dowf[] PROGMEM = {sunf, monf, tuef, wedf, thuf, frif, satf};
 const char *const mnths[] PROGMEM = {jan, feb, mar, apr, may, jun, jul, aug, sep, octc, nov, decc};
 const char *const wind[] PROGMEM = {wn_N, wn_NNE, wn_NE, wn_ENE, wn_E, wn_ESE, wn_SE, wn_SSE, wn_S, wn_SSW, wn_SW, wn_WSW, wn_W, wn_WNW, wn_NW, wn_NNW, wn_N};
 
-const char const_PlReady[] PROGMEM = "[kész]";
-const char const_PlLoading[] PROGMEM = "[lista betöltése]";
-const char const_PlStopped[] PROGMEM = "[stop]";
-const char const_PlConnect[] PROGMEM = "[csatlakozás]";
-const char const_DlgVolume[] PROGMEM = "Hangerő";
-const char const_DlgLost[] PROGMEM = "* LESZAKADT *";
-const char const_DlgUpdate[] PROGMEM = "* FRISSÍTES *";
+const char    const_PlReady[] PROGMEM = "[kész]";
+const char  const_PlLoading[] PROGMEM = "[lista betöltése]";
+const char  const_PlStopped[] PROGMEM = "[stop]";
+const char  const_PlConnect[] PROGMEM = "[csatlakozás]";
+const char  const_DlgVolume[] PROGMEM = "Hangerő";
+const char    const_DlgLost[] PROGMEM = "* LESZAKADT *";
+const char c onst_DlgUpdate[] PROGMEM = "* FRISSÍTES *";
 const char const_DlgNextion[] PROGMEM = "* NEXTION *";
 const char const_getWeather[] PROGMEM = "";
-const char const_waitForSD[] PROGMEM = "INDEX SD";
+const char  const_waitForSD[] PROGMEM = "INDEX SD";
 
-const char apNameTxt[] PROGMEM = "WiFi AP";
-const char apPassTxt[] PROGMEM = "Jelszó";
+const char  apNameTxt[] PROGMEM = "WiFi AP";
+const char  apPassTxt[] PROGMEM = "Jelszó";
 const char bootstrFmt[] PROGMEM = "Csatlakozás: %s";
-const char apSettFmt[] PROGMEM = "A rádió elérhetősége: HTTP://%s/";
+const char  apSettFmt[] PROGMEM = "A rádió elérhetősége: HTTP://%s/";
 
 #ifdef WEATHER_FMT_SHORT
 const char weatherFmt[] PROGMEM = "%.1f\011C  \007  %d hPa  \007  %d%% RH";

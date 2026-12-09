@@ -59,12 +59,12 @@ const char *const dowf[] PROGMEM = {sunf, monf, tuef, wedf, thuf, frif, satf};
 const char *const mnths[] PROGMEM = {jan, feb, mar, apr, may, jun, jul, aug, sep, octc, nov, decc};
 const char *const wind[] PROGMEM = {wn_N, wn_NNE, wn_NE, wn_ENE, wn_E, wn_ESE, wn_SE, wn_SSE, wn_S, wn_SSW, wn_SW, wn_WSW, wn_W, wn_WNW, wn_NW, wn_NNW, wn_N};
 
-const char const_PlReady[] PROGMEM = "[gereed]";
+const char   const_PlReady[] PROGMEM = "[gereed]";
 const char const_PlLoading[] PROGMEM = "[afspeellijst laden]";
 const char const_PlStopped[] PROGMEM = "[gestopt]";
 const char const_PlConnect[] PROGMEM = "[verbonden]";
 const char const_DlgVolume[] PROGMEM = "volume";
-const char const_DlgLost[] PROGMEM = "* verbinding verbroken *";
+const char   const_DlgLost[] PROGMEM = "* verbinding verbroken *";
 const char const_DlgUpdate[] PROGMEM = "* update *";
 const char const_DlgNextion[] PROGMEM = "* NEXTION *";
 const char const_getWeather[] PROGMEM = "";
