@@ -12,7 +12,7 @@ Obsługiwany jest standardowy układ ESP32 WROVER (lub WROOM + zewnętrzna pami�
 
 Co nowego lub się zmieniło:
 - Dodano odtwarzanie z serwerów DLNA będących w sieci lokalnej i wyszukiwanych po UPnP. Szczegółowy opis poniżej. Wymagane ponowne wgranie zawartości folderu data/www do SPIFFS, oraz odświeżenie cache przeglądarki.
-- Dodano funkcje REC (nagrywanie streamu w trybie WEB). Stream zapisywany jest w oryginalnym formacie na kartę SD do folderu /RECORDINGS. Wymagane ponowne wgranie zawartości folderu data/www do SPIFFS, oraz odświeżenie cache przeglądarki.
+- Dodano funkcje REC (nagrywanie streamu w trybie WEB). Stream zapisywany jest w oryginalnym formacie na kartę SD do folderu /RECORDINGS. Wymagane ponowne wgranie zawartości folderu data/www do SPIFFS, oraz odświeżenie cache przeglądarki. Szczegółowy opis poniżej.
 - Poprawiono i ulepszono driver wyświetlacza AXS15231B (GUITION JC3248W535). Zmniejszone obciążenie procesora przez obsługę tego wyświetlacza.
 - Ulepszono obsługę SPDIF. Teraz stream SPDIF nie jest przerywany przy zmianie utworu lub przerwach w dekodowaniu. Wysyłana jest "cisza" poprawnie zakodowana w BMC.
 - Poprawa stabilności serwera WWW.
@@ -84,7 +84,7 @@ Standard ESP32 WROVER (or WROOM + External PSRAM) or ESP32-S3 is supported. PSRA
 
 What's new or changed:
 - Added playback from DLNA servers located on the local network, discovered via UPnP. See the detailed description below. Requires re-uploading the contents of the `data/www` folder to SPIFFS and clearing your browser cache.
-- Added a REC function (stream recording in WEB mode). The stream is saved in its original format to the `/RECORDINGS` folder on the SD card. Requires re-uploading the contents of the `data/www` folder to SPIFFS and clearing your browser cache.
+- Added a REC function (stream recording in WEB mode). The stream is saved in its original format to the `/RECORDINGS` folder on the SD card. Requires re-uploading the contents of the `data/www` folder to SPIFFS and clearing your browser cache. See the detailed description below.
 - The AXS15231B (GUITION JC3248W535) display driver has been fixed and improved. CPU load resulting from the operation of this display has been reduced.
 - Improved SPDIF handling. The SPDIF stream is no longer interrupted when changing tracks or during pauses in decoding; instead, "silence" encoded in the BMC format is transmitted.
 - Improved web server stability.
@@ -174,7 +174,7 @@ The REC function records the currently playing internet radio stream directly to
 **Basic operation:**
 - Insert an SD card and make sure it is available to the player.
 - Start playback of an internet radio station in **WEB** mode.
-- Press the **REC** button in the web interface or the assigned **REC** key on an IR remote to start recording. Press the same control again to stop. Recording is indicated on the LCD by a flashing red circle. Its position on the LCD is defined in the "config" files for the respective displays. This is currently implemented for the AXS display and for displays with a resolution of 320x240.
+- Press the **REC** button in the web interface or the assigned **REC** key on an IR remote to start recording. Press the same control again to stop. Recording is indicated on the LCD by a flashing red circle. Its position on the LCD is defined in the "config" files for the respective displays. This is currently implemented for displays with a resolution of 320x240, 480x320, 480x272, 320x170.
 - To use an IR remote, first teach yoRadio the remote's REC button code using the IR learning function, and assign it to the **REC** command.
 - Recording can also be controlled from the serial/CLI interface with `recstart` and `recstop`.
 - Recordings are stored in the `/RECORDINGS` directory. The firmware creates a filename containing the station number and recording date/time.
@@ -190,7 +190,7 @@ Funkcja REC nagrywa aktualnie odtwarzany strumień radia internetowego bezpośre
 **Podstawowa obsługa:**
 - Włóż kartę SD i upewnij się, że jest dostępna dla odtwarzacza.
 - Uruchom odtwarzanie stacji internetowej w trybie **WEB**.
-- Naciśnij przycisk **REC** w interfejsie WWW lub przypisany przycisk **REC** na pilocie IR, aby rozpocząć nagrywanie. Ponowne naciśnięcie tego samego przycisku zatrzymuje nagrywanie. Nagrywanie sygnalizowane jest na LCD migającym czerwonym kółkiem. Położenie na LCD definiuje się w plikach "config" poszczególnych wyświetlaczy. Aktualnie zrobione jest dla wyświetlacza AXS oraz dla tych o rozdzielczości 320x240.
+- Naciśnij przycisk **REC** w interfejsie WWW lub przypisany przycisk **REC** na pilocie IR, aby rozpocząć nagrywanie. Ponowne naciśnięcie tego samego przycisku zatrzymuje nagrywanie. Nagrywanie sygnalizowane jest na LCD migającym czerwonym kółkiem. Położenie na LCD definiuje się w plikach "config" poszczególnych wyświetlaczy. Aktualnie zrobione jest dla wyświetlaczy o rozdzielczościach 320x240, 480x320, 480x272, 320x170.
 - Aby korzystać z pilota, najpierw naucz yoRadio kodu przycisku REC za pomocą funkcji uczenia pilota IR i przypisz go do komendy **REC**.
 - Nagrywaniem można sterować również przez interfejs szeregowy/CLI poleceniami `recstart` i `recstop`.
 - Nagrania są zapisywane w katalogu `/RECORDINGS`. Nazwa pliku zawiera numer stacji oraz datę i godzinę nagrania.
