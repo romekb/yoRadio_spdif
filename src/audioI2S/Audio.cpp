@@ -1804,6 +1804,11 @@ int Audio::read_ID3_Header(uint8_t *data, size_t len) {
         frameid[3] = *(data + 3);
         frameid[4] = 0;
 
+        if(frameid[0] == 0 && frameid[1] == 0 && frameid[2] == 0 && frameid[3] == 0){
+            m_controlCounter = 98;  // standard zero-filled ID3 padding
+            return 0;
+        }
+
         bool validFrameId = true;
         for(uint8_t i = 0; i < 4; i++){
             if(!((frameid[i] >= 'A' && frameid[i] <= 'Z') ||
