@@ -4,6 +4,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#ifndef MAX_REC_TIME
+#define MAX_REC_TIME 180    // in minutes
+#endif
+
 void recorderConfigure(int codec, uint32_t bitrate);
 void recorderFeed(const uint8_t* data, size_t length);
 void recorderSetFlacStreamInfo(const uint8_t* streamInfo, size_t length);
