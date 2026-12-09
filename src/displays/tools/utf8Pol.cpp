@@ -37,22 +37,14 @@ if(L10N_LANGUAGE==EN)  return strn;
             } 
 
 		case 0x84: {
-#if DSP_MODEL == DSP_AXS15231B || DSP_MODEL == DSP_AXS15231B_180
-            strn[index] = uppercase ? 'N' : 'n'; // AXS default GFX font has no Polish glyphs
-#else
 			if (!uppercase){ 
 			strn[index] = 0xC0;} // *ń
 			else {
 			strn[index] = 0xC1;} // *Ń
-#endif
               break;
 		}
 			case 0x83: { 
-#if DSP_MODEL == DSP_AXS15231B || DSP_MODEL == DSP_AXS15231B_180
-            strn[index] = 'N'; // AXS default GFX font has no Polish glyphs
-#else
 			strn[index] = 0xC1; // *Ń
-#endif
             break;
             } 
 			
