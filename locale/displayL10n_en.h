@@ -55,6 +55,7 @@ const char* const mnths[]   PROGMEM = { jan, feb, mar, apr, may, jun, jul, aug, 
 const char* const wind[]    PROGMEM = { wn_N, wn_NNE, wn_NE, wn_ENE, wn_E, wn_ESE, wn_SE, wn_SSE, wn_S, wn_SSW, wn_SW, wn_WSW, wn_W, wn_WNW, wn_NW, wn_NNW, wn_N };
 
 const char    const_PlReady[]    PROGMEM = "[ready]";
+const char const_PlLoading[] PROGMEM = "[loading playlist]";
 const char  const_PlStopped[]    PROGMEM = "[stopped]";
 const char  const_PlConnect[]    PROGMEM = "[connecting]";
 const char  const_DlgVolume[]    PROGMEM = "VOLUME";
