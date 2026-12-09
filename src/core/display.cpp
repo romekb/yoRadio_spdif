@@ -250,6 +250,14 @@ void Display::_buildPager(){
   pages[PG_PLAYER]->addWidget(_clock);
   pages[PG_SCREENSAVER]->addWidget(_clock);
   pages[PG_PLAYER]->addPage(_footer);
+  #if defined(REC_WIDGET_CONFIG) && !defined(DSP_LCD)
+    #ifdef DSP_OLED
+      const uint16_t recColor = 1;
+    #else
+      const uint16_t recColor = config.color565(255, 0, 0);
+    #endif
+    pages[PG_PLAYER]->addWidget(new RecWidget(REC_WIDGET_CONFIG, recColor, config.theme.background));
+  #endif
 
   if(_metabackground) pages[PG_DIALOG]->addWidget( _metabackground);
   pages[PG_DIALOG]->addWidget(_meta);
@@ -747,7 +755,19 @@ void Display::_time(bool redraw) {
     dsp.setCursor(bt[1], bt[2]);
     dsp.setFont();
     dsp.setTextSize(bt[3]);
-    if(digitalRead(bt[0])) dsp.print("\x0b"); else dsp.print(" ");
+    if(digitalRead(bt[0])) {
+      dsp.print("\x0b"); 
+#ifdef BT_AMP_OFF      
+      config.powerSwitch(false);    // Turn off Power amplifier if BT is connected
+#endif      
+    } else {
+      dsp.print(" ");
+#ifdef BT_AMP_OFF      
+      config.powerSwitch(true);     // Turn on Power amplifier if BT is not connected
+#endif      
+    }
+
+    
   }
 #endif
 }
