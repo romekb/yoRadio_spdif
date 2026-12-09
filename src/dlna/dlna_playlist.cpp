@@ -343,6 +343,31 @@ bool dlnaGetCachedPlaylistTitle(uint32_t index, char* title, size_t titleSize) {
   return true;
 }
 
+bool dlnaGetCachedPlaylistTitleBlocking(uint32_t index, char* title, size_t titleSize) {
+  if (!title || !titleSize || !s_pageMutex ||
+      xSemaphoreTake(s_pageMutex, portMAX_DELAY) != pdTRUE) return false;
+  if (!s_serverSelected || !s_playlistObjectId.length() || !s_page ||
+      index >= s_playlistTrackCount) {
+    xSemaphoreGive(s_pageMutex);
+    return false;
+  }
+
+  const uint32_t pageStart = (index / DLNA_PAGE_SIZE) * DLNA_PAGE_SIZE;
+  if (s_pageStart != pageStart) {
+    xSemaphoreGive(s_pageMutex);
+    return false;
+  }
+
+  const uint32_t offset = index - s_pageStart;
+  if (offset >= s_page->count) {
+    xSemaphoreGive(s_pageMutex);
+    return false;
+  }
+  strlcpy(title, s_page->entries[offset].title, titleSize);
+  xSemaphoreGive(s_pageMutex);
+  return true;
+}
+
 void dlnaClosePlaylist() {
   if (s_pageMutex && xSemaphoreTake(s_pageMutex, portMAX_DELAY) != pdTRUE) return;
   s_playlistObjectId = "";
