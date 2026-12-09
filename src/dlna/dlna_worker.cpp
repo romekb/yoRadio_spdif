@@ -5,6 +5,7 @@
 #include "../core/config.h"
 #include "../core/player.h"
 #include "../core/netserver.h"
+#include "../displays/tools/l10n.h"
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
