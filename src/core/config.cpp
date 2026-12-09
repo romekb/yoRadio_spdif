@@ -284,10 +284,14 @@ void Config::changeMode(int newmode){
 #if defined(USE_DLNA)
   if(getMode()==PM_DLNA && dlnaPlaylistTrackCount()==0) {
     const bool autoPlay = pir;
+#ifdef DLNA_DEBUG
     Serial.printf("[DLNA][MODE] entering DLNA without a loaded server/playlist; queue restore autoPlay=%u\n",
                   autoPlay ? 1U : 0U);
+#endif
     const bool queued = dlnaWorkerRestore(autoPlay);
+#ifdef DLNA_DEBUG
     Serial.printf("[DLNA][MODE] restore enqueue result=%u\n", queued ? 1U : 0U);
+#endif
   }
 #endif
 
