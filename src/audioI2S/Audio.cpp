@@ -1188,57 +1188,46 @@ void Audio::unicode2utf8(char* buff, uint32_t len){
 }
 //---------------------------------------------------------------------------------------------------------------------
 bool Audio::latinToUTF8(char* buff, size_t bufflen){
-    // most stations send  strings in UTF-8 but a few sends in latin. To standardize this, all latin strings are
-    // converted to UTF-8. If UTF-8 is already present, nothing is done and true is returned.
-    // A conversion to UTF-8 extends the string. Therefore it is necessary to know the buffer size. If the converted
-    // string does not fit into the buffer, false is returned
-    // utf8 bytelength: >=0xF0 3 bytes, >=0xE0 2 bytes, >=0xC0 1 byte, e.g. e293ab is ⓫
-
-    uint16_t pos = 0;
-    uint8_t  ext_bytes = 0;
-    uint16_t len = strlen(buff);
-    uint8_t  c;
-
+    if(!buff || bufflen == 0) return false;
+    size_t len = strlen(buff);
+    if(len >= bufflen) return false;
+    size_t pos = 0;
+    bool validUtf8 = true;
     while(pos < len){
-        c = buff[pos];
-        if(c >= 0xC2) {    // is UTF8 char
-            pos++;
-            if(c >= 0xC0 && buff[pos] < 0x80) {ext_bytes++; pos++;}
-            if(c >= 0xE0 && buff[pos] < 0x80) {ext_bytes++; pos++;}
-            if(c >= 0xF0 && buff[pos] < 0x80) {ext_bytes++; pos++;}
-        }
-        else pos++;
-    }
-    if(!ext_bytes) return true; // is UTF-8, do nothing
-
-    pos = 0;
-
-    while(buff[pos] != 0){
-        len = strlen(buff);
-        if(buff[pos] == 0xF1){ // CP1250 Polish 'ń' (U+0144)
-            if(len + 1 >= bufflen){
-                buff[bufflen -1] = '\0';
-                return false;
-            }
-            memmove(buff + pos + 2, buff + pos + 1, len - pos);
-            buff[pos] = 0xC5;
-            buff[pos + 1] = 0x84;
+        uint8_t c = (uint8_t)buff[pos];
+        if(c < 0x80){ pos++; continue; }
+        if(c >= 0xC2 && c <= 0xDF){
+            if(pos + 1 >= len || ((uint8_t)buff[pos + 1] & 0xC0) != 0x80) { validUtf8 = false; break; }
             pos += 2;
-            continue;
         }
-        else if((uint8_t)buff[pos] >= 0x80 && (uint8_t)buff[pos+1] < 0x80){ // is not UTF8, is latin?
-            if(len + 1 >= bufflen){
-                buff[bufflen -1] = '\0';
-                return false;
-            }
-            uint8_t c = (uint8_t)buff[pos];
-            memmove(buff + pos + 2, buff + pos + 1, len - pos);
-            buff[pos++] = 0xc0 | ((c >> 6) & 0x1f); // 2+1+5 bits
-            buff[pos++] = 0x80 | (c & 0x3f);        // 1+1+6 bits
+        else if(c >= 0xE0 && c <= 0xEF){
+            if(pos + 2 >= len) { validUtf8 = false; break; }
+            uint8_t c1 = (uint8_t)buff[pos + 1], c2 = (uint8_t)buff[pos + 2];
+            if((c1 & 0xC0) != 0x80 || (c2 & 0xC0) != 0x80 || (c == 0xE0 && c1 < 0xA0) || (c == 0xED && c1 >= 0xA0)) { validUtf8 = false; break; }
+            pos += 3;
         }
-        else {
-            pos++;
+        else if(c >= 0xF0 && c <= 0xF4){
+            if(pos + 3 >= len) { validUtf8 = false; break; }
+            uint8_t c1 = (uint8_t)buff[pos + 1], c2 = (uint8_t)buff[pos + 2], c3 = (uint8_t)buff[pos + 3];
+            if((c1 & 0xC0) != 0x80 || (c2 & 0xC0) != 0x80 || (c3 & 0xC0) != 0x80 || (c == 0xF0 && c1 < 0x90) || (c == 0xF4 && c1 >= 0x90)) { validUtf8 = false; break; }
+            pos += 4;
         }
+        else { validUtf8 = false; break; }
+    }
+    if(validUtf8) return true;
+    // Legacy metadata is treated as ISO-8859-1. Expand in place from the end.
+    size_t expandedLen = len;
+    for(size_t i = 0; i < len; i++) if((uint8_t)buff[i] >= 0x80) expandedLen++;
+    if(expandedLen >= bufflen) return false;
+    size_t out = expandedLen;
+    buff[out] = '\0';
+    for(size_t i = len; i > 0; i--){
+        uint8_t c = (uint8_t)buff[i - 1];
+        if(c >= 0x80){
+            buff[--out] = (char)(0x80 | (c & 0x3F));
+            buff[--out] = (char)(0xC0 | (c >> 6));
+        }
+        else buff[--out] = (char)c;
     }
     return true;
 }
@@ -5475,6 +5464,36 @@ size_t Audio::chunkedDataTransfer(uint8_t* bytes){
 }
 //----------------------------------------------------------------------------------------------------------------------
 
+static void cp1250ToUTF8(const uint8_t* src, size_t srcLen, char* dst, size_t dstSize){
+    static const uint16_t cp1250[128] = {
+        0x20AC,0xFFFD,0x201A,0xFFFD,0x201E,0x2026,0x2020,0x2021,
+        0xFFFD,0x2030,0x0160,0x2039,0x015A,0x0164,0x017D,0x0179,
+        0xFFFD,0x2018,0x2019,0x201C,0x201D,0x2022,0x2013,0x2014,
+        0xFFFD,0x2122,0x0161,0x203A,0x015B,0x0165,0x017E,0x017A,
+        0x00A0,0x02C7,0x02D8,0x0141,0x00A4,0x0104,0x00A6,0x00A7,
+        0x00A8,0x00A9,0x015E,0x00AB,0x00AC,0x00AD,0x00AE,0x017B,
+        0x00B0,0x00B1,0x02DB,0x0142,0x00B4,0x00B5,0x00B6,0x00B7,
+        0x00B8,0x0105,0x015F,0x00BB,0x013D,0x02DD,0x013E,0x017C,
+        0x0154,0x00C1,0x00C2,0x0102,0x00C4,0x0139,0x0106,0x00C7,
+        0x010C,0x00C9,0x0118,0x00CB,0x011A,0x00CD,0x00CE,0x010E,
+        0x0110,0x0143,0x0147,0x00D3,0x00D4,0x0150,0x00D6,0x00D7,
+        0x0158,0x016E,0x00DA,0x0170,0x00DC,0x00DD,0x0162,0x00DF,
+        0x0155,0x00E1,0x00E2,0x0103,0x00E4,0x013A,0x0107,0x00E7,
+        0x010D,0x00E9,0x0119,0x00EB,0x011B,0x00ED,0x00EE,0x010F,
+        0x0111,0x0144,0x0148,0x00F3,0x00F4,0x0151,0x00F6,0x00F7,
+        0x0159,0x016F,0x00FA,0x0171,0x00FC,0x00FD,0x0163,0x02D9
+    };
+    size_t out = 0;
+    for(size_t i = 0; i < srcLen && src[i]; i++){
+        uint16_t cp = src[i] < 0x80 ? src[i] : cp1250[src[i] - 0x80];
+        size_t need = cp < 0x80 ? 1 : (cp < 0x800 ? 2 : 3);
+        if(out + need >= dstSize) break;
+        if(need == 1) dst[out++] = (char)cp;
+        else if(need == 2){ dst[out++] = (char)(0xC0 | (cp >> 6)); dst[out++] = (char)(0x80 | (cp & 0x3F)); }
+        else { dst[out++] = (char)(0xE0 | (cp >> 12)); dst[out++] = (char)(0x80 | ((cp >> 6) & 0x3F)); dst[out++] = (char)(0x80 | (cp & 0x3F)); }
+    }
+    dst[out] = '\0';
+}
 void stripEndingSpaces(char *s, int len) {
     len--;
     while(--len >= 0 && s[len] == ' ') s[len] = '\0';
@@ -5486,16 +5505,16 @@ bool Audio::readID3V1Tag(){
     if(m_codec != CODEC_MP3) return false;
     uint8_t *ptr = InBuff.getReadPtr() + 128;
     if(startsWith((const char*)ptr, "TAG")){ // maybe a V1.x TAG
-        char title[31];
-        memcpy(title,   ptr + 3 +  0,  30);  title[30]  = '\0'; latinToUTF8(title, sizeof(title));
-        char artist[31];
-        memcpy(artist,  ptr + 3 + 30,  30); artist[30]  = '\0'; latinToUTF8(artist, sizeof(artist));
-        char album[31];
-        memcpy(album,   ptr + 3 + 60,  30);  album[30]  = '\0'; latinToUTF8(album, sizeof(album));
-        char year[5];
-        memcpy(year,    ptr + 3 + 90,   4);  year[4]    = '\0'; latinToUTF8(year, sizeof(year));
-        char comment[31];
-        memcpy(comment, ptr + 3 + 94,  30); comment[30] = '\0'; latinToUTF8(comment, sizeof(comment));
+        char title[91];
+        cp1250ToUTF8(ptr + 3, 30, title, sizeof(title));
+        char artist[91];
+        cp1250ToUTF8(ptr + 33, 30, artist, sizeof(artist));
+        char album[91];
+        cp1250ToUTF8(ptr + 63, 30, album, sizeof(album));
+        char year[13];
+        cp1250ToUTF8(ptr + 93, 4, year, sizeof(year));
+        char comment[91];
+        cp1250ToUTF8(ptr + 97, 30, comment, sizeof(comment));
         uint8_t zeroByte = *(ptr + 125);
         uint8_t track    = *(ptr + 126);
         uint8_t genre    = *(ptr + 127);
@@ -5526,15 +5545,15 @@ bool Audio::readID3V1Tag(){
     ptr = InBuff.getReadPtr() + 29;
     if(startsWith((const char*)ptr, "TAG+")){ // ID3V1EnhancedTAG
         AUDIO_INFO("ID3 version: 1 - Enhanced TAG");
-        char title[61];
-        memcpy(title,   ptr + 4 +   0,  60);  title[60] = '\0'; latinToUTF8(title, sizeof(title));
-        char artist[61];
-        memcpy(artist,  ptr + 4 +  60,  60); artist[60] = '\0'; latinToUTF8(artist, sizeof(artist));
-        char album[61];
-        memcpy(album,   ptr + 4 + 120,  60);  album[60] = '\0'; latinToUTF8(album, sizeof(album));
+        char title[181];
+        cp1250ToUTF8(ptr + 4, 60, title, sizeof(title));
+        char artist[181];
+        cp1250ToUTF8(ptr + 64, 60, artist, sizeof(artist));
+        char album[181];
+        cp1250ToUTF8(ptr + 124, 60, album, sizeof(album));
         // one byte "speed" 0=unset, 1=slow, 2= medium, 3=fast, 4=hardcore
-        char genre[31];
-        memcpy(genre,   ptr + 5 + 180,  30);  genre[30] = '\0'; latinToUTF8(genre, sizeof(genre));
+        char genre[91];
+        cp1250ToUTF8(ptr + 185, 30, genre, sizeof(genre));
         // six bytes "start-time", the start of the music as mmm:ss
         // six bytes "end-time",   the end of the music as mmm:ss
         if(strlen(title))  {sprintf(chbuf, "Title: %s",  title);  if(audio_id3data) audio_id3data(chbuf);}
