@@ -211,9 +211,7 @@ void Config::changeMode(int newmode){
     ESP.restart();
   }
 
-  if(pir && (targetSD || targetDLNA ||
-             (currentMode == PM_DLNA && targetMode == PM_WEB)) &&
-     (targetDLNA || !sdman.ready || currentMode != PM_SDCARD)) {
+  if(pir && currentMode != targetMode) {
     player.sendCommand({PR_STOP, 0});
     while(player.isRunning()) player.loop();
   }
