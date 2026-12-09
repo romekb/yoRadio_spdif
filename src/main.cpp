@@ -78,7 +78,9 @@ void setupOTA(){
 void setup() {
   Serial.begin(115200);
 #if defined(USE_DLNA)
+#ifdef DLNA_DEBUG
   Serial.println("[DLNA][BOOT] setup entered");
+#endif
 #endif
   cpuStatsBegin();
   if(REAL_LEDBUILTIN!=255) pinMode(REAL_LEDBUILTIN, OUTPUT);
@@ -86,26 +88,36 @@ void setup() {
   pm.on_setup();
   config.init();
 #if defined(USE_DLNA)
+#ifdef DLNA_DEBUG
   Serial.printf("[DLNA][BOOT] config.init done: mode=%u smartstart=%u lastTrack=%u USN='%s' LOCATION='%s' playlist='%s'\n",
                 (unsigned)config.getMode(), (unsigned)config.store.smartstart,
                 (unsigned)config.store.dlnaLastTrack, config.store.dlnaServerUsn,
                 config.store.dlnaServerLocation, config.store.dlnaPlaylistObjectId);
 #endif
+#endif
   display.init();
 #if defined(USE_DLNA)
+#ifdef DLNA_DEBUG
   Serial.println("[DLNA][BOOT] display.init done");
+#endif
 #endif
   player.init();
 #if defined(USE_DLNA)
+#ifdef DLNA_DEBUG
   Serial.println("[DLNA][BOOT] player.init done");
+#endif
 #endif
   network.begin();
 #if defined(USE_DLNA)
+#ifdef DLNA_DEBUG
   Serial.printf("[DLNA][BOOT] network.begin done: status=%u\n", (unsigned)network.status);
+#endif
 #endif
   if (network.status != CONNECTED && network.status!=SDREADY) {
 #if defined(USE_DLNA)
+#ifdef DLNA_DEBUG
     Serial.println("[DLNA][BOOT] ABORT restore: network is not CONNECTED/SDREADY");
+#endif
 #endif
     netserver.begin();
     initControls();
@@ -119,9 +131,11 @@ void setup() {
   }
   config.initPlaylistMode();
 #if defined(USE_DLNA)
+#ifdef DLNA_DEBUG
   Serial.printf("[DLNA][BOOT] initPlaylistMode done: mode=%u count=%u lastStation=%u station='%s'\n",
                 (unsigned)config.getMode(), (unsigned)config.playlistLength(),
                 (unsigned)config.lastStation(), config.station.name);
+#endif
 #endif
   netserver.begin();
   telnet.begin();
@@ -129,14 +143,20 @@ void setup() {
   display.putRequest(DSP_START);
   while(!display.ready()) delay(10);
 #if defined(USE_DLNA)
+#ifdef DLNA_DEBUG
   Serial.println("[DLNA][BOOT] display ready; startup restore stage");
+#endif
 #endif
 #if defined(USE_DLNA)
   if(config.getMode()==PM_DLNA) {
     const bool autoPlay = config.store.smartstart == 1;
+#ifdef DLNA_DEBUG
     Serial.printf("[DLNA][BOOT] queue restore: autoPlay=%u\n", autoPlay ? 1U : 0U);
+#endif
     const bool queued = dlnaWorkerRestore(autoPlay);
+#ifdef DLNA_DEBUG
     Serial.printf("[DLNA][BOOT] restore enqueue result=%u\n", queued ? 1U : 0U);
+#endif
   }
 #endif
   #if USE_OTA
@@ -145,7 +165,9 @@ void setup() {
   if (config.getMode()==PM_SDCARD) player.initHeaders(config.station.url);
   player.lockOutput=false;
 #if defined(USE_DLNA)
+#ifdef DLNA_DEBUG
   Serial.println("[DLNA][BOOT] player output unlocked; setup continuing");
+#endif
 #endif
   if (config.store.smartstart == 1 && config.getMode()!=PM_DLNA) {
     player.sendCommand({PR_PLAY, config.lastStation()});
