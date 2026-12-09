@@ -470,7 +470,15 @@ static bool dlnaParseEntry(const String& didl, int entryStart, int entryEnd, boo
   String title = dlnaElementText(didl, "title", entryStart, entryEnd);
   dlnaNormalizeTitleEncoding(title);
   if (!dlnaCopy(entry.id, sizeof(entry.id), id) ||
-      !dlnaCopy(entry.title, sizeof(entry.title), title)) return false;
+      !dlnaCopy(entry.title, isContainer ? sizeof(entry.title) - 2 : sizeof(entry.title), title)) return false;
+
+  if (isContainer) {
+    const size_t titleLength = strlen(entry.title);
+    memmove(entry.title + 1, entry.title, titleLength + 1);
+    entry.title[0] = '[';
+    entry.title[titleLength + 1] = ']';
+    entry.title[titleLength + 2] = '\0';
+  }
 
   entry.isContainer = isContainer;
   entry.url[0] = 0;
