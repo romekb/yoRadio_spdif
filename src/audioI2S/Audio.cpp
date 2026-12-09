@@ -1023,6 +1023,88 @@ void Audio::urlencode(char* buff, uint16_t buffLen, bool spacesOnly) {
     free(tmpbuff);
 }
 //---------------------------------------------------------------------------------------------------------------------
+static void cp1250ToUTF8(const uint8_t* src, size_t srcLen, char* dst, size_t dstSize){
+    static const uint16_t cp1250[128] = {
+        0x20AC,0xFFFD,0x201A,0xFFFD,0x201E,0x2026,0x2020,0x2021,
+        0xFFFD,0x2030,0x0160,0x2039,0x015A,0x0164,0x017D,0x0179,
+        0xFFFD,0x2018,0x2019,0x201C,0x201D,0x2022,0x2013,0x2014,
+        0xFFFD,0x2122,0x0161,0x203A,0x015B,0x0165,0x017E,0x017A,
+        0x00A0,0x02C7,0x02D8,0x0141,0x00A4,0x0104,0x00A6,0x00A7,
+        0x00A8,0x00A9,0x015E,0x00AB,0x00AC,0x00AD,0x00AE,0x017B,
+        0x00B0,0x00B1,0x02DB,0x0142,0x00B4,0x00B5,0x00B6,0x00B7,
+        0x00B8,0x0105,0x015F,0x00BB,0x013D,0x02DD,0x013E,0x017C,
+        0x0154,0x00C1,0x00C2,0x0102,0x00C4,0x0139,0x0106,0x00C7,
+        0x010C,0x00C9,0x0118,0x00CB,0x011A,0x00CD,0x00CE,0x010E,
+        0x0110,0x0143,0x0147,0x00D3,0x00D4,0x0150,0x00D6,0x00D7,
+        0x0158,0x016E,0x00DA,0x0170,0x00DC,0x00DD,0x0162,0x00DF,
+        0x0155,0x00E1,0x00E2,0x0103,0x00E4,0x013A,0x0107,0x00E7,
+        0x010D,0x00E9,0x0119,0x00EB,0x011B,0x00ED,0x00EE,0x010F,
+        0x0111,0x0144,0x0148,0x00F3,0x00F4,0x0151,0x00F6,0x00F7,
+        0x0159,0x016F,0x00FA,0x0171,0x00FC,0x00FD,0x0163,0x02D9
+    };
+    size_t out = 0;
+    for(size_t i = 0; i < srcLen && src[i]; i++){
+        uint16_t cp = src[i] < 0x80 ? src[i] : cp1250[src[i] - 0x80];
+        size_t need = cp < 0x80 ? 1 : (cp < 0x800 ? 2 : 3);
+        if(out + need >= dstSize) break;
+        if(need == 1) dst[out++] = (char)cp;
+        else if(need == 2){ dst[out++] = (char)(0xC0 | (cp >> 6)); dst[out++] = (char)(0x80 | (cp & 0x3F)); }
+        else { dst[out++] = (char)(0xE0 | (cp >> 12)); dst[out++] = (char)(0x80 | ((cp >> 6) & 0x3F)); dst[out++] = (char)(0x80 | (cp & 0x3F)); }
+    }
+    dst[out] = '\0';
+}
+
+static size_t appendUTF8(uint32_t cp, char* dst, size_t pos, size_t dstSize){
+    size_t need = cp < 0x80 ? 1 : (cp < 0x800 ? 2 : (cp < 0x10000 ? 3 : 4));
+    if(pos + need >= dstSize) return pos;
+    if(need == 1) dst[pos++] = (char)cp;
+    else if(need == 2){ dst[pos++] = (char)(0xC0 | (cp >> 6)); dst[pos++] = (char)(0x80 | (cp & 0x3F)); }
+    else if(need == 3){ dst[pos++] = (char)(0xE0 | (cp >> 12)); dst[pos++] = (char)(0x80 | ((cp >> 6) & 0x3F)); dst[pos++] = (char)(0x80 | (cp & 0x3F)); }
+    else { dst[pos++] = (char)(0xF0 | (cp >> 18)); dst[pos++] = (char)(0x80 | ((cp >> 12) & 0x3F)); dst[pos++] = (char)(0x80 | ((cp >> 6) & 0x3F)); dst[pos++] = (char)(0x80 | (cp & 0x3F)); }
+    return pos;
+}
+
+static size_t id3TextToUTF8(const uint8_t* src, size_t srcLen, char* dst, size_t dstSize){
+    if(!src || !srcLen || !dst || dstSize == 0) return 0;
+    uint8_t encoding = src[0];
+    const uint8_t* p = src + 1;
+    size_t len = srcLen - 1, out = 0;
+    if(encoding == 0){
+        cp1250ToUTF8(p, len, dst, dstSize);
+        return strlen(dst);
+    }
+    if(encoding == 3){
+        while(out < len && p[out] && out + 1 < dstSize){ dst[out] = (char)p[out]; out++; }
+        dst[out] = 0;
+        return out;
+    }
+    if(encoding != 1 && encoding != 2){ dst[0] = 0; return 0; }
+    bool littleEndian = false;
+    size_t pos = 0;
+    if(encoding == 1){
+        if(len >= 2 && p[0] == 0xFF && p[1] == 0xFE){ littleEndian = true; pos = 2; }
+        else if(len >= 2 && p[0] == 0xFE && p[1] == 0xFF){ pos = 2; }
+        else { dst[0] = 0; return 0; }
+    }
+    while(pos + 1 < len){
+        uint16_t u = littleEndian ? (uint16_t)(p[pos] | ((uint16_t)p[pos+1] << 8)) : (uint16_t)(((uint16_t)p[pos] << 8) | p[pos+1]);
+        pos += 2;
+        if(!u) break;
+        uint32_t cp = u;
+        if(u >= 0xD800 && u <= 0xDBFF){
+            if(pos + 1 >= len) break;
+            uint16_t low = littleEndian ? (uint16_t)(p[pos] | ((uint16_t)p[pos+1] << 8)) : (uint16_t)(((uint16_t)p[pos] << 8) | p[pos+1]);
+            if(low < 0xDC00 || low > 0xDFFF) continue;
+            pos += 2;
+            cp = 0x10000UL + (((uint32_t)u - 0xD800) << 10) + ((uint32_t)low - 0xDC00);
+        } else if(u >= 0xDC00 && u <= 0xDFFF) continue;
+        size_t next = appendUTF8(cp, dst, out, dstSize);
+        if(next == out) break;
+        out = next;
+    }
+    dst[out] = 0;
+    return out;
+}
 void Audio::showID3Tag(const char* tag, const char* value){
 
     chbuf[0] = 0;
@@ -1769,16 +1851,10 @@ int Audio::read_ID3_Header(uint8_t *data, size_t len) {
     // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
     if(m_controlCounter == 6){      // Read the value
         m_controlCounter = 5;       // only read 256 bytes
-        char value[256];
-        char ch = *(data + 0);
-        // $00 – ISO-8859-1 (LATIN-1, Identical to ASCII for values smaller than 0x80).
-        // $01 – UCS-2 encoded Unicode with BOM, in ID3v2.2 and ID3v2.3.
-        // $02 – UTF-16BE encoded Unicode without BOM, in ID3v2.4.
-        // $03 – UTF-8 encoded Unicode, in ID3v2.4.
-        bool isUnicode = (ch==1) ? true : false;
+        uint8_t value[256];
+        char utf8value[766];
 
-        if(startsWith(tag, "APIC")) { // a image embedded in file, passing it to external function
-            isUnicode = false;
+        if(startsWith(tag, "APIC")) {
             if(getDatamode() == AUDIO_LOCALFILE){
                 APIC_seen = true;
                 APIC_pos = id3Size - headerSize;
@@ -1788,31 +1864,23 @@ int Audio::read_ID3_Header(uint8_t *data, size_t len) {
         }
 
         size_t fs = framesize;
-        if(fs >255) fs = 255;
-        for(int i=0; i<fs; i++){
-            value[i] = *(data + i);
-        }
+        if(fs > sizeof(value) - 1) fs = sizeof(value) - 1;
+        memcpy(value, data, fs);
         framesize -= fs;
         headerSize -= fs;
         value[fs] = 0;
-        if(isUnicode && fs > 1) {
-            unicode2utf8(value, fs);   // convert unicode to utf-8 U+0020...U+07FF
+
+        size_t textLen = id3TextToUTF8(value, fs, utf8value, sizeof(utf8value));
+        if(textLen){
+            size_t k = 0;
+            for(size_t j = 0; j < textLen; j++){
+                uint8_t ch = (uint8_t)utf8value[j];
+                if(ch == 0x0A) utf8value[k++] = ' ';
+                else if(ch >= 0x20 || ch >= 0x80) utf8value[k++] = utf8value[j];
+            }
+            utf8value[k] = 0;
         }
-        if(!isUnicode){
-            uint16_t j = 0, k = 0;
-            j = 0;
-            k = 0;
-            while(j < fs) {
-                if(value[j] == 0x0A) value[j] = 0x20; // replace LF by space
-                if(value[j] > 0x1F) {
-                    value[k] = value[j];
-                    k++;
-                }
-                j++;
-            } //remove non printables
-            if(k>0) value[k] = 0; else value[0] = 0; // new termination
-        }
-        showID3Tag(tag, value);
+        showID3Tag(tag, utf8value);
         return fs;
     }
     // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -5464,39 +5532,11 @@ size_t Audio::chunkedDataTransfer(uint8_t* bytes){
 }
 //----------------------------------------------------------------------------------------------------------------------
 
-static void cp1250ToUTF8(const uint8_t* src, size_t srcLen, char* dst, size_t dstSize){
-    static const uint16_t cp1250[128] = {
-        0x20AC,0xFFFD,0x201A,0xFFFD,0x201E,0x2026,0x2020,0x2021,
-        0xFFFD,0x2030,0x0160,0x2039,0x015A,0x0164,0x017D,0x0179,
-        0xFFFD,0x2018,0x2019,0x201C,0x201D,0x2022,0x2013,0x2014,
-        0xFFFD,0x2122,0x0161,0x203A,0x015B,0x0165,0x017E,0x017A,
-        0x00A0,0x02C7,0x02D8,0x0141,0x00A4,0x0104,0x00A6,0x00A7,
-        0x00A8,0x00A9,0x015E,0x00AB,0x00AC,0x00AD,0x00AE,0x017B,
-        0x00B0,0x00B1,0x02DB,0x0142,0x00B4,0x00B5,0x00B6,0x00B7,
-        0x00B8,0x0105,0x015F,0x00BB,0x013D,0x02DD,0x013E,0x017C,
-        0x0154,0x00C1,0x00C2,0x0102,0x00C4,0x0139,0x0106,0x00C7,
-        0x010C,0x00C9,0x0118,0x00CB,0x011A,0x00CD,0x00CE,0x010E,
-        0x0110,0x0143,0x0147,0x00D3,0x00D4,0x0150,0x00D6,0x00D7,
-        0x0158,0x016E,0x00DA,0x0170,0x00DC,0x00DD,0x0162,0x00DF,
-        0x0155,0x00E1,0x00E2,0x0103,0x00E4,0x013A,0x0107,0x00E7,
-        0x010D,0x00E9,0x0119,0x00EB,0x011B,0x00ED,0x00EE,0x010F,
-        0x0111,0x0144,0x0148,0x00F3,0x00F4,0x0151,0x00F6,0x00F7,
-        0x0159,0x016F,0x00FA,0x0171,0x00FC,0x00FD,0x0163,0x02D9
-    };
-    size_t out = 0;
-    for(size_t i = 0; i < srcLen && src[i]; i++){
-        uint16_t cp = src[i] < 0x80 ? src[i] : cp1250[src[i] - 0x80];
-        size_t need = cp < 0x80 ? 1 : (cp < 0x800 ? 2 : 3);
-        if(out + need >= dstSize) break;
-        if(need == 1) dst[out++] = (char)cp;
-        else if(need == 2){ dst[out++] = (char)(0xC0 | (cp >> 6)); dst[out++] = (char)(0x80 | (cp & 0x3F)); }
-        else { dst[out++] = (char)(0xE0 | (cp >> 12)); dst[out++] = (char)(0x80 | ((cp >> 6) & 0x3F)); dst[out++] = (char)(0x80 | (cp & 0x3F)); }
-    }
-    dst[out] = '\0';
-}
 void stripEndingSpaces(char *s, int len) {
-    len--;
-    while(--len >= 0 && s[len] == ' ') s[len] = '\0';
+    (void)len;
+    if(!s) return;
+    size_t n = strlen(s);
+    while(n && s[n - 1] == ' ') s[--n] = '\0';
 }
 
 bool Audio::readID3V1Tag(){
