@@ -1870,7 +1870,17 @@ int Audio::read_ID3_Header(uint8_t *data, size_t len) {
         headerSize -= fs;
         value[fs] = 0;
 
-        size_t textLen = id3TextToUTF8(value, fs, utf8value, sizeof(utf8value));
+        size_t textLen = 0;
+        if(tag[0] == 'T'){
+            textLen = id3TextToUTF8(value, fs, utf8value, sizeof(utf8value));
+        }
+        else{
+            while(textLen < fs && value[textLen] && textLen + 1 < sizeof(utf8value)){
+                utf8value[textLen] = (char)value[textLen];
+                textLen++;
+            }
+            utf8value[textLen] = 0;
+        }
         if(textLen){
             size_t k = 0;
             for(size_t j = 0; j < textLen; j++){
