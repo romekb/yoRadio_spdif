@@ -404,7 +404,7 @@ static void dlnaWorkerTask(void*) {
         response += "}";
         dlnaSendToClient(job.clientId, response.c_str());
         netserver.requestOnChange(PLAYLIST, 0);
-        player.sendCommand({PR_PLAY, 1});
+        player.sendCommand({PR_PLAY, (int32_t)playableTrack});
         break;
       }
       case DLNA_JOB_RESTORE: {
