@@ -1852,7 +1852,7 @@ int Audio::read_ID3_Header(uint8_t *data, size_t len) {
     if(m_controlCounter == 6){      // Read the value
         m_controlCounter = 5;       // only read 256 bytes
         uint8_t value[256];
-        char utf8value[766];
+        char utf8value[256];
 
         if(startsWith(tag, "APIC")) {
             if(getDatamode() == AUDIO_LOCALFILE){
