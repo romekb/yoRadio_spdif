@@ -607,6 +607,7 @@ static void recorderTask(void* parameter) {
         }
     }
 
+    uint32_t recordingStartedAt = 0;
     {
         uint32_t startedAt = millis();
         bool syncFound = false;
@@ -639,7 +640,7 @@ static void recorderTask(void* parameter) {
         s_readSeq = startSeq;
         s_startPending = false;
         portEXIT_CRITICAL(&s_mux);
-        const uint32_t recordingStartedAt = millis();
+        recordingStartedAt = millis();
         Serial.printf("REC: recording to %s\n", path);
     }
 
