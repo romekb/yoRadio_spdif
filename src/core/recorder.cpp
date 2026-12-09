@@ -421,7 +421,7 @@ static void recorderFinalizeFlacHeader(File& file, uint64_t totalSamples) {
     else
         Serial.printf("REC: FLAC duration samples %llu\n", (unsigned long long)totalSamples);
 }
-static bool recorderWriteOggFlacPages(File& file) {
+static bool recorderWriteOggFlacPages(File& file, uint32_t recordingStartedAt) {
     static const size_t OGG_MAX_PAGE_SIZE = 65307;
     static const uint64_t OGG_FLAC_FIRST_PAGE_SAMPLES = 16384;
     uint8_t* page = (uint8_t*)heap_caps_malloc(OGG_MAX_PAGE_SIZE, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
@@ -439,9 +439,15 @@ static bool recorderWriteOggFlacPages(File& file) {
         bool pageReady = false;
         bool stopNow = false;
         bool waitForData = false;
+        bool timeLimitReached = false;
 
         portENTER_CRITICAL(&s_mux);
         uint64_t available = s_writeSeq - s_readSeq;
+        if(!s_stopRequested && MAX_REC_TIME > 0 &&
+           (uint32_t)(millis() - recordingStartedAt) >= (uint32_t)MAX_REC_TIME * 60000UL) {
+            s_stopRequested = true;
+            timeLimitReached = true;
+        }
         if(!s_stopRequested && (uint32_t)(millis() - s_lastFeedMs) > REC_STREAM_TIMEOUT_MS)
             s_stopRequested = true;
         if(available > s_capacity) {
@@ -493,6 +499,7 @@ static bool recorderWriteOggFlacPages(File& file) {
         if(!pageReady && !stopNow && success) waitForData = true;
         portEXIT_CRITICAL(&s_mux);
 
+        if(timeLimitReached) Serial.println("REC: maximum recording time reached");
         if(!success) {
             Serial.println("REC: invalid Ogg page or page buffer overflow");
             break;
@@ -632,6 +639,7 @@ static void recorderTask(void* parameter) {
         s_readSeq = startSeq;
         s_startPending = false;
         portEXIT_CRITICAL(&s_mux);
+        const uint32_t recordingStartedAt = millis();
         Serial.printf("REC: recording to %s\n", path);
     }
 
@@ -645,14 +653,20 @@ static void recorderTask(void* parameter) {
             if(!flacScanBuffer) Serial.println("REC: cannot allocate FLAC scanner buffer");
         }
         if(oggRecording && s_codec == 5) {
-            writeError = !recorderWriteOggFlacPages(file);
+            writeError = !recorderWriteOggFlacPages(file, recordingStartedAt);
         } else {
             uint8_t chunk[4096];
             for(;;) {
             size_t count = 0;
             bool stopNow = false;
+            bool timeLimitReached = false;
             portENTER_CRITICAL(&s_mux);
             uint64_t available = s_writeSeq - s_readSeq;
+            if(!s_stopRequested && MAX_REC_TIME > 0 &&
+               (uint32_t)(millis() - recordingStartedAt) >= (uint32_t)MAX_REC_TIME * 60000UL) {
+                s_stopRequested = true;
+                timeLimitReached = true;
+            }
             if(!s_stopRequested && (uint32_t)(millis() - s_lastFeedMs) > REC_STREAM_TIMEOUT_MS) {
                 s_stopRequested = true;
             }
@@ -672,6 +686,7 @@ static void recorderTask(void* parameter) {
             stopNow = s_stopRequested && (s_readSeq == s_writeSeq);
             portEXIT_CRITICAL(&s_mux);
 
+            if(timeLimitReached) Serial.println("REC: maximum recording time reached");
             if(count) {
                 size_t written = file.write(chunk, count);
                 if(written != count) {
