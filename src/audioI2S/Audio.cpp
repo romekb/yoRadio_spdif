@@ -1792,14 +1792,57 @@ int Audio::read_ID3_Header(uint8_t *data, size_t len) {
             m_controlCounter = 99;
             return 0;
         }
-        m_controlCounter ++;
+        if(headerSize < 10){
+            m_controlCounter = 98;  // incomplete frame header: consume the remaining tag padding
+            return 0;
+        }
+        if(len < 4) return 0;
+
         frameid[0] = *(data + 0);
         frameid[1] = *(data + 1);
         frameid[2] = *(data + 2);
         frameid[3] = *(data + 3);
         frameid[4] = 0;
-        for(uint8_t i = 0; i < 4; i++) tag[i] = frameid[i]; // tag = frameid
 
+        bool validFrameId = true;
+        for(uint8_t i = 0; i < 4; i++){
+            if(!((frameid[i] >= 'A' && frameid[i] <= 'Z') ||
+                 (frameid[i] >= '0' && frameid[i] <= '9'))){
+                validFrameId = false;
+                break;
+            }
+        }
+
+        if(!validFrameId){
+            // Some tag writers put non-zero data in the ID3 padding. Look for the
+            // first valid MPEG frame before the declared end of the ID3 tag.
+            size_t searchSize = min(headerSize, len);
+            size_t syncPos = searchSize;
+            for(size_t i = 0; i + 3 < searchSize; i++){
+                if(data[i] != 0xFF || (data[i + 1] & 0xE0) != 0xE0) continue;
+                uint8_t version = (data[i + 1] >> 3) & 0x03;
+                uint8_t layer = (data[i + 1] >> 1) & 0x03;
+                uint8_t bitrate = (data[i + 2] >> 4) & 0x0F;
+                uint8_t sampleRate = (data[i + 2] >> 2) & 0x03;
+                if(version == 1 || layer == 0 || bitrate == 0x0F || sampleRate == 0x03) continue;
+                syncPos = i;
+                break;
+            }
+            if(syncPos < searchSize){
+                id3Size = id3Size - headerSize + syncPos;
+                m_ID3Size = id3Size;
+                headerSize = 0;
+                m_controlCounter = 99;
+                AUDIO_INFO("ID3 invalid padding, MPEG sync at +%u", (unsigned)syncPos);
+                return syncPos;
+            }
+            if(len < headerSize) return 0; // wait until the complete declared tag is available
+            m_controlCounter = 98;  // no MPEG frame found: skip the malformed padding
+            return 0;
+        }
+
+        for(uint8_t i = 0; i < 4; i++) tag[i] = frameid[i]; // tag = frameid
+        m_controlCounter ++;
         headerSize -= 4;
         if(frameid[0] == 0 && frameid[1] == 0 && frameid[2] == 0 && frameid[3] == 0) {
             // We're in padding
