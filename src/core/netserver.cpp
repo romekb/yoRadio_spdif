@@ -626,7 +626,7 @@ void handleNotFound(AsyncWebServerRequest * request) {
         for(uint32_t i = 0; i < pageStart; ++i) playlistData += '\n';
         for(uint32_t i = pageStart; i < trackCount && i < pageStart + DLNA_PAGE_SIZE; ++i) {
           char title[160] = {0};
-          if(!dlnaGetCachedPlaylistTitle(i, title, sizeof(title))) continue;
+          if(!dlnaGetCachedPlaylistTitleBlocking(i, title, sizeof(title))) continue;
           for(char* p = title; *p; ++p) {
             if(*p == '\t' || *p == '\r' || *p == '\n') *p = ' ';
           }
