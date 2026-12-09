@@ -82,12 +82,16 @@ uint8_t DlnaClient::discover(DlnaServer* servers, uint8_t capacity, uint32_t tim
     }
     if (!duplicate) {
       servers[found++] = candidate;
+#ifdef DLNA_DEBUG      
       Serial.printf("[DLNA][SSDP] Found: %s (%s)\n", candidate.location, candidate.server);
+#endif      
     }
   }
 
   udp.stop();
+#ifdef DLNA_DEBUG      
   Serial.printf("[DLNA][SSDP] Discovery complete: %u server(s)\n", found);
+#endif      
   return found;
 }
 
@@ -185,7 +189,9 @@ bool DlnaClient::resolveContentDirectory(const DlnaServer& server, String& contr
 
   int code = http.GET();
   if (code != HTTP_CODE_OK) {
+#ifdef DLNA_DEBUG      
     Serial.printf("[DLNA][DESC] HTTP status: %d\n", code);
+#endif
     http.end();
     return false;
   }
@@ -254,7 +260,9 @@ bool DlnaClient::resolveContentDirectory(const DlnaServer& server, String& contr
       String controlPath = extractTag(service, "controlURL");
       controlUrl = resolveUrl(String(server.location), urlBase, controlPath);
       if (controlUrl.length()) {
+#ifdef DLNA_DEBUG      
         Serial.printf("[DLNA][DESC] ContentDirectory: %s\n", controlUrl.c_str());
+#endif        
         return true;
       }
       return false;
@@ -561,7 +569,9 @@ bool DlnaClient::browse(const String& controlUrl, const String& objectId,
 
   int code = http.POST((uint8_t*)soap.c_str(), soap.length());
   if (code != HTTP_CODE_OK) {
+#ifdef DLNA_DEBUG      
     Serial.printf("[DLNA][BROWSE] HTTP status: %d\n", code);
+#endif    
     http.end();
     return false;
   }
@@ -662,11 +672,13 @@ bool DlnaClient::browse(const String& controlUrl, const String& objectId,
     Serial.printf("[DLNA][BROWSE] Server returned %lu objects but none were usable\n",
                   (unsigned long)page->numberReturned);
   } else {
+#ifdef DLNA_DEBUG      
     Serial.printf("[DLNA][BROWSE] %lu/%lu entries from %lu (parsed %u)\n",
                   (unsigned long)page->numberReturned,
                   (unsigned long)page->totalMatches,
                   (unsigned long)startingIndex,
                   page->count);
+#endif                  
   }
   return true;
 }

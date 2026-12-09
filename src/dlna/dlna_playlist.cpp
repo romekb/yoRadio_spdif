@@ -95,9 +95,10 @@ bool dlnaSelectServer(uint8_t index) {
     if (s_pageMutex) xSemaphoreGive(s_pageMutex);
     return false;
   }
-
+#ifdef DLNA_DEBUG      
   Serial.printf("[DLNA][SELECT] resolving server index=%u location='%s' usn='%s'\n",
                 (unsigned)index, s_servers[index].location, s_servers[index].usn);
+#endif                
   if (!s_client.resolveContentDirectory(s_servers[index], s_controlUrl)) {
     Serial.println("[DLNA][SELECT] resolveContentDirectory failed");
     s_controlUrl = "";
@@ -114,7 +115,9 @@ bool dlnaSelectServer(uint8_t index) {
   }
 
   s_serverSelected = true;
+#ifdef DLNA_DEBUG      
   Serial.printf("[DLNA][SELECT] server selected; controlURL='%s'\n", s_controlUrl.c_str());
+#endif  
   if (s_pageMutex) xSemaphoreGive(s_pageMutex);
   return true;
 }
@@ -131,8 +134,10 @@ bool dlnaSelectServerDirect(const DlnaServer& server) {
   }
   s_servers[0] = server;
   s_serverCount = 1;
+#ifdef DLNA_DEBUG      
   Serial.printf("[DLNA][SELECT] trying saved server directly: LOCATION='%s' USN='%s'\n",
                 server.location, server.usn);
+#endif                
   return dlnaSelectServer(0);
 }
 
@@ -196,16 +201,20 @@ bool dlnaOpenPlaylist(const char* objectId, uint32_t& trackCount) {
     return false;
   }
 
+#ifdef DLNA_DEBUG      
   Serial.printf("[DLNA][PLAYLIST] Browse start objectId='%s'\n", objectId);
+#endif  
   if (!s_client.browse(s_controlUrl, objectId, 0, s_page)) {
     Serial.println("[DLNA][PLAYLIST] Browse failed");
     xSemaphoreGive(s_pageMutex);
     return false;
   }
   if (!s_page->numberReturned || !s_page->count) {
+#ifdef DLNA_DEBUG      
     Serial.printf("[DLNA][PLAYLIST] empty Browse result: numberReturned=%lu parsed=%u total=%lu\n",
                   (unsigned long)s_page->numberReturned, (unsigned)s_page->count,
                   (unsigned long)s_page->totalMatches);
+#endif                  
     xSemaphoreGive(s_pageMutex);
     return false;
   }
@@ -217,8 +226,10 @@ bool dlnaOpenPlaylist(const char* objectId, uint32_t& trackCount) {
   s_playlistTrackCount = s_page->totalMatches;
   s_pageStart = 0;
   trackCount = s_playlistTrackCount;
+#ifdef DLNA_DEBUG      
   Serial.printf("[DLNA] Virtual playlist opened: %lu tracks, objectId=%s\n",
                 (unsigned long)s_playlistTrackCount, objectId);
+#endif                
   const bool opened = s_playlistTrackCount > 0;
   xSemaphoreGive(s_pageMutex);
   return opened;

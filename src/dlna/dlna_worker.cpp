@@ -315,13 +315,17 @@ static void dlnaReadId3V1(const DlnaJob& job) {
     dlnaId3Field(tagPlus + 4, 60, title, sizeof(title));
     dlnaId3Field(tagPlus + 64, 60, artist, sizeof(artist));
     dlnaId3Field(tagPlus + 124, 60, album, sizeof(album));
+#ifdef DLNA_DEBUG
     Serial.println("[DLNA][ID3v1] Enhanced TAG+");
+#endif    
   } else if(memcmp(tag, "TAG", 3) == 0) {
     dlnaId3Field(tag + 3, 30, title, sizeof(title));
     dlnaId3Field(tag + 33, 30, artist, sizeof(artist));
     dlnaId3Field(tag + 63, 30, album, sizeof(album));
   } else {
+#ifdef DLNA_DEBUG    
     Serial.println("[DLNA][ID3v1] No ID3v1 tag");
+#endif    
     return;
   }
 
@@ -344,11 +348,14 @@ static void dlnaReadId3V1(const DlnaJob& job) {
      strcmp(config.dlnaUrl, job.url) != 0) return;
 
   if(dlnaWorkerHasId3V2Title(job.track)) {
+#ifdef DLNA_DEBUG    
     Serial.println("[DLNA][ID3v1] skipped: ID3v2 title already available");
+#endif    
     return;
   }
-
+#ifdef DLNA_DEBUG
   Serial.printf("[DLNA][ID3v1] fallback: %s\n", streamTitle);
+#endif  
   dlnaWorkerMarkId3V1Title(job.track);
   audio_showstreamtitle(streamTitle);
 }
@@ -357,8 +364,10 @@ static void dlnaWorkerTask(void*) {
   DlnaJob job;
   for(;;) {
     if(xQueueReceive(s_dlnaQueue, &job, portMAX_DELAY) != pdTRUE) continue;
+#ifdef DLNA_DEBUG
     if(job.type == DLNA_JOB_RESTORE)
       Serial.printf("[DLNA][RESTORE] worker dequeued; autoPlay=%u\n", job.autoPlay ? 1U : 0U);
+#endif    
     switch(job.type) {
       case DLNA_JOB_DISCOVER:
         dlnaSendServers(job.clientId);
@@ -410,20 +419,30 @@ static void dlnaWorkerTask(void*) {
       }
       case DLNA_JOB_RESTORE: {
         if(config.getMode() != PM_DLNA) {
+#ifdef DLNA_DEBUG          
           Serial.printf("[DLNA][RESTORE] skipped: current mode=%u is not DLNA\n", (unsigned)config.getMode());
+#endif
           break;
         }
         if(dlnaServerSelected() && dlnaPlaylistTrackCount() > 0) {
+#ifdef DLNA_DEBUG          
           Serial.printf("[DLNA][RESTORE] skipped: server and playlist already loaded (%lu tracks)\n",
                         (unsigned long)dlnaPlaylistTrackCount());
+#else  
+          dlnaPlaylistTrackCount();                      
+#endif
           break;
         }
+#ifdef DLNA_DEBUG          
         Serial.printf("[DLNA][RESTORE] begin; autoPlay=%u\n", job.autoPlay ? 1U : 0U);
+#endif
         DlnaResumeState state{};
         dlnaLoadResumeState(state);
+#ifdef DLNA_DEBUG          
         Serial.printf("[DLNA][RESTORE] saved state: USN='%s' LOCATION='%s' playlist='%s' track=%u\n",
                       state.serverUsn, state.serverLocation, state.playlistObjectId,
                       (unsigned)state.lastTrack);
+#endif
         if(!state.playlistObjectId[0] || (!state.serverUsn[0] && !state.serverLocation[0])) {
           Serial.println("[DLNA][RESTORE] abort: saved server or playlist identifier is empty");
           dlnaSendError("Brak zapisanego serwera lub playlisty DLNA");
@@ -434,24 +453,32 @@ static void dlnaWorkerTask(void*) {
         DlnaServer savedServer{};
         strlcpy(savedServer.usn, state.serverUsn, sizeof(savedServer.usn));
         strlcpy(savedServer.location, state.serverLocation, sizeof(savedServer.location));
+#ifdef DLNA_DEBUG          
         Serial.println("[DLNA][RESTORE] trying saved server without SSDP");
+#endif
         if(dlnaSelectServerDirect(savedServer)) {
           selectedIndex = 0;
+#ifdef DLNA_DEBUG          
           Serial.println("[DLNA][RESTORE] saved server connected directly; SSDP skipped");
+#endif
         } else {
           Serial.println("[DLNA][RESTORE] direct connection failed; falling back to SSDP discovery");
           for(uint8_t attempt = 0; attempt < 3 && selectedIndex < 0; ++attempt) {
             const uint8_t count = dlnaDiscoverServers(3000);
+#ifdef DLNA_DEBUG          
             Serial.printf("[DLNA][RESTORE] SSDP fallback attempt %u: found %u server(s)\n",
                           (unsigned)(attempt + 1), (unsigned)count);
+#endif
             for(uint8_t i = 0; i < count; ++i) {
               const DlnaServer* candidate = dlnaServerAt(i);
               if(!candidate) continue;
               const bool match = state.serverUsn[0] && candidate->usn[0]
                 ? strcmp(candidate->usn, state.serverUsn) == 0
                 : state.serverLocation[0] && strcmp(candidate->location, state.serverLocation) == 0;
+#ifdef DLNA_DEBUG          
               Serial.printf("[DLNA][RESTORE] candidate %u: USN='%s' LOCATION='%s' match=%u\n",
                             (unsigned)i, candidate->usn, candidate->location, match ? 1U : 0U);
+#endif 
               if(match) { selectedIndex = i; break; }
             }
             if(selectedIndex < 0 && attempt < 2) vTaskDelay(pdMS_TO_TICKS(1500));
@@ -461,21 +488,27 @@ static void dlnaWorkerTask(void*) {
             dlnaSendError("Nie odnaleziono zapisanego serwera DLNA");
             break;
           }
+#ifdef DLNA_DEBUG          
           Serial.printf("[DLNA][RESTORE] selecting SSDP server index %d\n", selectedIndex);
+#endif          
           if(!dlnaSelectServer((uint8_t)selectedIndex)) {
             dlnaSendError("Nie można ponownie połączyć z zapisanym serwerem DLNA");
             break;
           }
         }
         uint32_t trackCount = 0;
+#ifdef DLNA_DEBUG          
         Serial.printf("[DLNA][RESTORE] opening playlist objectId='%s'\n", state.playlistObjectId);
+#endif          
         if(!dlnaOpenPlaylist(state.playlistObjectId, trackCount) || !trackCount) {
           dlnaSendError("Nie można odtworzyć zapisanej playlisty DLNA");
           break;
         }
         config.setTitle(LANG::const_PlReady);
         uint16_t track = state.lastTrack;
+#ifdef DLNA_DEBUG          
         Serial.printf("[DLNA][RESTORE] playlist opened: %lu tracks\n", (unsigned long)trackCount);
+#endif          
         if(!track || track > trackCount) track = 1;
         uint32_t playableTrack = 0;
         if(!dlnaFindPlayableTrack(track, playableTrack)) {
@@ -492,12 +525,18 @@ static void dlnaWorkerTask(void*) {
         response += "}";
         websocket.textAll(response.c_str());
         netserver.requestOnChange(PLAYLIST, 0);
+#ifdef DLNA_DEBUG          
         Serial.printf("[DLNA] Restored playlist at track %u/%lu\n", (unsigned)track, (unsigned long)trackCount);
+#endif
         if(job.autoPlay) {
+#ifdef DLNA_DEBUG          
           Serial.printf("[DLNA][RESTORE] autoPlay enabled; queue PR_PLAY track=%u\n", (unsigned)track);
+#endif
           player.sendCommand({PR_PLAY, track});
         } else {
+#ifdef DLNA_DEBUG          
           Serial.println("[DLNA][RESTORE] autoPlay disabled; server and playlist restored, playback remains stopped");
+#endif
         }
         break;
       }
@@ -511,14 +550,22 @@ static void dlnaWorkerTask(void*) {
 static bool dlnaQueueJob(const DlnaJob& job) {
   const bool isRestore = job.type == DLNA_JOB_RESTORE;
   if(isRestore) {
+#ifdef DLNA_DEBUG          
     Serial.printf("[DLNA][RESTORE] enqueue requested; autoPlay=%u\n", job.autoPlay ? 1U : 0U);
+#endif    
     if(dlnaServerSelected() && dlnaPlaylistTrackCount() > 0) {
+#ifdef DLNA_DEBUG          
       Serial.printf("[DLNA][RESTORE] enqueue skipped: already loaded (%lu tracks)\n",
                     (unsigned long)dlnaPlaylistTrackCount());
+#else   
+      dlnaPlaylistTrackCount();                 
+#endif
       return true;
     }
     if(s_restorePending) {
+#ifdef DLNA_DEBUG          
       Serial.println("[DLNA][RESTORE] enqueue skipped: restore already pending");
+#endif      
       return true;
     }
     s_restorePending = true;
@@ -546,7 +593,9 @@ static bool dlnaQueueJob(const DlnaJob& job) {
     dlnaSendError("Kolejka żądań DLNA jest pełna", job.clientId);
     return false;
   }
+#ifdef DLNA_DEBUG          
   if(isRestore) Serial.println("[DLNA][RESTORE] job accepted by worker queue");
+#endif  
   return true;
 }
 
