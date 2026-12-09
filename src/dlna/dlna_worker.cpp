@@ -392,8 +392,13 @@ static void dlnaWorkerTask(void*) {
           dlnaSendError("Folder jest pusty albo nie można odczytać jego zawartości DLNA", job.clientId);
           break;
         }
-        config.lastStation(1);
-        dlnaSaveResumePlaylist(job.objectId, 1);
+        uint32_t playableTrack = 0;
+        if(!dlnaFindPlayableTrack(1, playableTrack)) {
+          dlnaSendError("Brak obsługiwanych utworów MP3/AAC/M4A w tej playliście", job.clientId);
+          break;
+        }
+        config.lastStation((uint16_t)playableTrack);
+        dlnaSaveResumePlaylist(job.objectId, (uint16_t)playableTrack);
         String response = "{\"dlna_event\":\"playlist\",\"tracks\":";
         response += String(trackCount);
         response += "}";
@@ -470,6 +475,12 @@ static void dlnaWorkerTask(void*) {
         uint16_t track = state.lastTrack;
         Serial.printf("[DLNA][RESTORE] playlist opened: %lu tracks\n", (unsigned long)trackCount);
         if(!track || track > trackCount) track = 1;
+        uint32_t playableTrack = 0;
+        if(!dlnaFindPlayableTrack(track, playableTrack)) {
+          dlnaSendError("Brak obsługiwanych utworów MP3/AAC/M4A w zapisanej playliście");
+          break;
+        }
+        track = (uint16_t)playableTrack;
         config.lastStation(track);
         dlnaSaveResumePlaylist(state.playlistObjectId, track);
         String response = "{\"dlna_event\":\"playlist\",\"tracks\":";
