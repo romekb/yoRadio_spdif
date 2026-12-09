@@ -30,8 +30,10 @@
 Config config;
 
 void u8fix(char *src){
-  char last = src[strlen(src)-1]; 
-  if ((uint8_t)last >= 0xC2) src[strlen(src)-1]='\0';
+  if(!src) return;
+  size_t len = strlen(src);
+  if(!len) return;
+  if ((uint8_t)src[len - 1] >= 0xC2) src[len - 1] = '\0';
 }
 
 bool Config::_isFSempty() {
