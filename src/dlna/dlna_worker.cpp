@@ -428,7 +428,7 @@ static void dlnaWorkerTask(void*) {
           dlnaSendError("Brak zapisanego serwera lub playlisty DLNA");
           break;
         }
-        config.setTitle("[LOADING PLAYLIST]");
+        config.setTitle(LANG::const_PlLoading);
         int selectedIndex = -1;
         DlnaServer savedServer{};
         strlcpy(savedServer.usn, state.serverUsn, sizeof(savedServer.usn));
@@ -472,6 +472,7 @@ static void dlnaWorkerTask(void*) {
           dlnaSendError("Nie można odtworzyć zapisanej playlisty DLNA");
           break;
         }
+        config.setTitle(LANG::const_PlReady);
         uint16_t track = state.lastTrack;
         Serial.printf("[DLNA][RESTORE] playlist opened: %lu tracks\n", (unsigned long)trackCount);
         if(!track || track > trackCount) track = 1;
