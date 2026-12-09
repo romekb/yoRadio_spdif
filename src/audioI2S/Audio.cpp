@@ -1215,19 +1215,29 @@ bool Audio::latinToUTF8(char* buff, size_t bufflen){
 
     while(buff[pos] != 0){
         len = strlen(buff);
-        if(buff[pos]==0xF1) buff[pos]=0xC1;                     // dirty fix for polish 'Ń' character
-        else if(buff[pos] >= 0x80 && buff[pos+1] < 0x80){       // is not UTF8, is latin?
-            for(int i = len+1; i > pos; i--){
-                buff[i+1] = buff[i];
+        if(buff[pos] == 0xF1){ // CP1250 Polish 'ń' (U+0144)
+            if(len + 1 >= bufflen){
+                buff[bufflen -1] = '\0';
+                return false;
             }
-            uint8_t c = buff[pos];
-            buff[pos++] = 0xc0 | ((c >> 6) & 0x1f);      // 2+1+5 bits
-            buff[pos++] = 0x80 | ((char)c & 0x3f);       // 1+1+6 bits
+            memmove(buff + pos + 2, buff + pos + 1, len - pos);
+            buff[pos] = 0xC5;
+            buff[pos + 1] = 0x84;
+            pos += 2;
+            continue;
         }
-        pos++;
-        if(pos > bufflen -3){
-            buff[bufflen -1] = '\0';
-            return false; // do not overwrite
+        else if((uint8_t)buff[pos] >= 0x80 && (uint8_t)buff[pos+1] < 0x80){ // is not UTF8, is latin?
+            if(len + 1 >= bufflen){
+                buff[bufflen -1] = '\0';
+                return false;
+            }
+            uint8_t c = (uint8_t)buff[pos];
+            memmove(buff + pos + 2, buff + pos + 1, len - pos);
+            buff[pos++] = 0xc0 | ((c >> 6) & 0x1f); // 2+1+5 bits
+            buff[pos++] = 0x80 | (c & 0x3f);        // 1+1+6 bits
+        }
+        else {
+            pos++;
         }
     }
     return true;
