@@ -568,6 +568,7 @@ static void recorderTask(void* parameter) {
                             ((s_codec == 3) ? "aac" :
                             ((s_codec == 7) ? "opus" :
                             ((s_codec == 9) ? "ogg" : (oggRecording ? "oga" : "flac"))));
+    uint32_t recordingStartedAt = 0;
     if(now < 1700000000 || !localtime_r(&now, &tmNow)) {
         Serial.println("REC: system time is not set");
         goto task_exit;
@@ -607,7 +608,6 @@ static void recorderTask(void* parameter) {
         }
     }
 
-    uint32_t recordingStartedAt = 0;
     {
         uint32_t startedAt = millis();
         bool syncFound = false;
