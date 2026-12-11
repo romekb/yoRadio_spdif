@@ -282,9 +282,9 @@ static bool dlnaIsPlayableEntry(const DlnaEntry& entry) {
   for (size_t i = 0; i < pathLength; ++i) if (path[i] == '.') dot = path + i;
   if (!dot) return false;
   const size_t extLength = pathLength - (size_t)(dot - path);
-  return extLength == 4 &&
+  return (extLength == 4 || extLength == 5) &&
          (!strncasecmp(dot, ".mp3", 4) || !strncasecmp(dot, ".aac", 4) ||
-          !strncasecmp(dot, ".m4a", 4));
+          !strncasecmp(dot, ".m4a", 4) || !strncasecmp(dot, ".flac", 4));
 }
 
 bool dlnaFindPlayableTrack(uint32_t requestedTrack, uint32_t& playableTrack, bool forceSearchDown) {

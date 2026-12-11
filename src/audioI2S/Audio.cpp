@@ -1672,7 +1672,11 @@ int Audio::read_FLAC_Header(uint8_t *data, size_t len) {
                 for(int i=0; i<strlen(chbuf);i++){
                     if(chbuf[i] == 255) chbuf[i] = 0;
                 }
-                if(audio_id3data) audio_id3data(chbuf);
+                if(audio_id3data) {
+                    audio_id3data(chbuf); 
+                    if(i==0) audio_id3title(chbuf+strlen(fn[i]) + 2);
+                    if(i==4) audio_id3album(chbuf+strlen(fn[i]) + 2);
+                }
             }
         }
         m_controlCounter = FLAC_MBH;
