@@ -108,14 +108,17 @@ void audio_id3artist(const char *info){
 }
 
 void audio_id3album(const char *info){
+  static bool complete;
   if(player.lockOutput) return;
   if(printable(info)){
     if(strlen(config.station.title)==0){
       config.setTitle(info);
-    }else{
+      complete = false;
+    }else if(!complete) {
       char tmp[BUFLEN+3];
       snprintf(tmp, BUFLEN+3, "%s - %s", config.station.title, info);
       config.setTitle(tmp);
+      complete = true;
     }
   }
 }
