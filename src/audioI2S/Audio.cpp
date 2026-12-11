@@ -1,3 +1,4 @@
+#include <string.h>
 #include <stdint.h>
 #include <stdio.h>
 #include "../core/options.h"
@@ -1659,11 +1660,12 @@ int Audio::read_FLAC_Header(uint8_t *data, size_t len) {
         return 0;
     }
     // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-    if(m_controlCounter == FLAC_VORBIS) { /* VORBIS COMMENT */                          // field names
+    if(m_controlCounter == FLAC_VORBIS) { /* VORBIS COMMENT */   // field names
         const char fn[7][12] = {"TITLE", "VERSION", "ALBUM", "TRACKNUMBER", "ARTIST", "PERFORMER", "GENRE"};
         int offset;
         size_t l = bigEndian(data, 3);
-
+        char tmpalbum[128] = ", ";
+        char tmpartist[128] = {0};
         for(int i = 0; i < 7; i++){
             offset = specialIndexOf(data, fn[i], len);
             if(offset >= 0){
@@ -1674,8 +1676,12 @@ int Audio::read_FLAC_Header(uint8_t *data, size_t len) {
                 }
                 if(audio_id3data) {
                     audio_id3data(chbuf); 
-                    if(i==0) audio_id3title(chbuf+strlen(fn[i]) + 2);
-                    if(i==4) audio_id3album(chbuf+strlen(fn[i]) + 2);
+                    if(i==0) audio_id3title(chbuf+strlen(fn[i])+2);
+                    if(i==2) strlcat(tmpalbum, chbuf+strlen(fn[i])+2, sizeof(tmpalbum));
+                    if(i==4) {
+                        if(strlen(tmpalbum) > 2) strlcat(chbuf, tmpalbum, sizeof(chbuf)); 
+                        audio_id3album(chbuf+strlen(fn[i])+2);
+                    }
                 }
             }
         }
