@@ -598,6 +598,7 @@ private:
     bool            m_spdif_output;
     uint8_t         m_vuTimer;
     float           m_limit_left, m_limit_right;
+    uint32_t        m_webPlayed;
 };
 
 //----------------------------------------------------------------------------------------------------------------------

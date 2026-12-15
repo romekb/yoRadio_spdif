@@ -39,6 +39,7 @@ fs::SDFATFS SD_SDFAT;
 #define dma_buf_count dma_desc_num
 #define dma_buf_len dma_frame_num
 #endif
+
 //---------------------------------------------------------------------------------------------------------------------
 AudioBuffer::AudioBuffer(size_t maxBlockSize) {
     mutex_buffer = xSemaphoreCreateRecursiveMutex();
@@ -1107,7 +1108,7 @@ static size_t id3TextToUTF8(const uint8_t* src, size_t srcLen, char* dst, size_t
     return out;
 }
 void Audio::showID3Tag(const char* tag, const char* value){
-
+    if(config.station.title[0]) return;
     chbuf[0] = 0;
     // V2.2
     if(!strcmp(tag, "CNT")) sprintf(chbuf, "Play counter: %s", value);
@@ -2294,7 +2295,7 @@ int Audio::read_M4A_Header(uint8_t *data, size_t len) {
                     // Update the station name from the artist, but defer the displayed
                     // title until all three fields are available.
                     if(i == 0 && audio_id3title) audio_id3title(value);
-                    if(i == 1 && audio_id3artist) audio_id3artist(value);
+                    //if(i == 1 && audio_id3artist) audio_id3artist(value);
                     if(audio_id3data) audio_id3data(chbuf);
                 }
             }
@@ -3378,6 +3379,7 @@ void Audio::processWebFile() {
         f_webFileDataComplete = false;
         f_stream = false;
         byteCounter = 0;
+        m_webPlayed = 0;
         chunkSize = 0;
         audioDataCount = 0;
         m_t0 = millis();
@@ -3443,17 +3445,18 @@ void Audio::processWebFile() {
                 if(bytesDecoded > 2){InBuff.bytesWasRead(bytesDecoded); return;}
             }
         }
-    stopSong(); // Correct close when play known length sound #74 and before callback #11
-    m_f_running = false;
-    m_streamType = ST_NONE;
-    if(m_codec == CODEC_MP3) MP3Decoder_FreeBuffers();
-    if(m_codec == CODEC_AAC) AACDecoder_FreeBuffers();
-    if(m_codec == CODEC_M4A) AACDecoder_FreeBuffers();
-    if(m_codec == CODEC_FLAC) FLACDecoder_FreeBuffers();
-    if(m_codec == CODEC_OPUS) OPUSDecoder_FreeBuffers();
-    if(m_codec == CODEC_VORBIS) VORBISDecoder_FreeBuffers();
-    m_codec = CODEC_NONE;
-    if(m_f_tts){
+        stopSong(); // Correct close when play known length sound #74 and before callback #11
+        m_f_running = false;
+        m_webPlayed = 0;
+        m_streamType = ST_NONE;
+        if(m_codec == CODEC_MP3) MP3Decoder_FreeBuffers();
+        if(m_codec == CODEC_AAC) AACDecoder_FreeBuffers();
+        if(m_codec == CODEC_M4A) AACDecoder_FreeBuffers();
+        if(m_codec == CODEC_FLAC) FLACDecoder_FreeBuffers();
+        if(m_codec == CODEC_OPUS) OPUSDecoder_FreeBuffers();
+        if(m_codec == CODEC_VORBIS) VORBISDecoder_FreeBuffers();
+        m_codec = CODEC_NONE;
+        if(m_f_tts){
             AUDIO_INFO("End of speech: \"%s\"", m_lastHost);
             if(audio_eof_speech) audio_eof_speech(m_lastHost);
         }
@@ -3463,7 +3466,7 @@ void Audio::processWebFile() {
         }
         return;
     }
-
+    m_webPlayed = byteCounter;
     if(byteCounter == m_contentlength)                    {f_webFileDataComplete = true;}
     if(byteCounter - m_audioDataStart == m_audioDataSize) {f_webFileDataComplete = true;}
 
@@ -4780,6 +4783,7 @@ uint32_t Audio::getFileSize() {
 }
 //---------------------------------------------------------------------------------------------------------------------
 uint32_t Audio::getFilePos() {
+    if(m_streamType == ST_WEBFILE) return m_webPlayed;
     if(!audiofile) return 0;
     uint32_t p = audiofile.position();
     return p;

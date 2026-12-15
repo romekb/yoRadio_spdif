@@ -353,9 +353,7 @@ static void dlnaReadId3V1(const DlnaJob& job) {
 #endif    
     return;
   }
-#ifdef DLNA_DEBUG
-  Serial.printf("[DLNA][ID3v1] fallback: %s\n", streamTitle);
-#endif  
+  Serial.printf("[DLNA][ID3v1]: %s\n", streamTitle);  
   dlnaWorkerMarkId3V1Title(job.track);
   audio_showstreamtitle(streamTitle);
 }
