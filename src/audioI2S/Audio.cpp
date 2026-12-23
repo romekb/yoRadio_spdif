@@ -2624,7 +2624,12 @@ void Audio::loop() {
             if(m_codec == CODEC_FLAC) FLACDecoderReset();
             if(m_avr_bitrate && pos >= m_audioDataStart)
                 m_audioCurrentTime = ((uint64_t)(pos - m_audioDataStart) * 8) / m_avr_bitrate;
+            uint32_t fileSize = m_contentlength;
             if(!httpPrint(m_lastHost, pos)) m_webSeekHeader = false;
+            else {
+                m_contentlength = fileSize;
+                m_streamType = ST_WEBFILE;
+            }
         }
     }
     if(!m_f_running) {
