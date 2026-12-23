@@ -195,6 +195,8 @@ class Config {
     uint32_t sdResumePos;
 #if defined(USE_DLNA)
     uint16_t lastDlnaStation;
+    uint16_t dlnaResumeTrack;
+    uint32_t dlnaResumePos;
     char dlnaUrl[502]; // Audio::connecttohost() accepts at most 501 URL bytes
 #endif
     bool     emptyFS;

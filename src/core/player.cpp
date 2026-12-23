@@ -108,6 +108,14 @@ void Player::setError(const char *e){
 void Player::_stop(bool alreadyStopped){
   log_i("%s called", __func__);
   if(config.getMode()==PM_SDCARD && !alreadyStopped) config.sdResumePos = player.getFilePos()-player.inBufferFilled();
+#if defined(USE_DLNA)
+  else if(config.getMode()==PM_DLNA && !alreadyStopped) {
+    uint32_t pos = player.getFilePos();
+    uint32_t buffered = player.inBufferFilled();
+    config.dlnaResumePos = pos > buffered ? pos - buffered : 0;
+    config.dlnaResumeTrack = config.lastStation();
+  }
+#endif
   _status = STOPPED;
   recorderStop();
   setOutputPins(false);
@@ -264,7 +272,11 @@ void Player::_play(uint16_t stationId) {
   
   const char* sourceUrl = config.station.url;
 #if defined(USE_DLNA)
+  uint32_t dlnaResumePos = 0;
   if(config.getMode()==PM_DLNA) {
+    dlnaResumePos = (config.dlnaResumeTrack == stationId) ? config.dlnaResumePos : 0;
+    if(!dlnaResumePos) config.dlnaResumePos = 0;
+    config.dlnaResumeTrack = stationId;
     sourceUrl = config.dlnaUrl;
     dlnaWorkerResetTrackMetadata(stationId);
   }
@@ -281,6 +293,11 @@ void Player::_play(uint16_t stationId) {
   ) {
     isConnected=connecttohost(sourceUrl);
     if(!isConnected) {Serial.println("##Retry connection..."); isConnected=connecttohost(sourceUrl);}
+#if defined(USE_DLNA)
+    if(isConnected && config.getMode()==PM_DLNA && dlnaResumePos) {
+      if(seekWebFile(dlnaResumePos)) config.dlnaResumePos = 0;
+    }
+#endif
   }
   connproc = true;
   if(isConnected){

@@ -101,6 +101,8 @@ void Config::init() {
   while(store.version!=CONFIG_VERSION) _setupVersion();
 #if defined(USE_DLNA)
   lastDlnaStation = store.dlnaLastTrack ? store.dlnaLastTrack : 1;
+  dlnaResumeTrack = lastDlnaStation;
+  dlnaResumePos = 0;
 #endif
 
   store.play_mode = store.play_mode & 0b11;
