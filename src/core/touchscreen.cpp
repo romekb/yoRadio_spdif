@@ -164,7 +164,7 @@ void TouchScreen::loop(){
                 display.putRequest(NEWMODE, VOL);
               #endif
               if (xDelta>2) {
-                if(config.getMode()==PM_SDCARD && player.status() == PLAYING) {
+                if(config.getMode()!=PM_WEB && player.status() == PLAYING) {
                   if(touchX - touchVol < 0) xDelta = -xDelta;
                   player.SDSeekTo(xDelta);
                 } else controlsEvent((touchVol - touchX)<0, 0, true);
