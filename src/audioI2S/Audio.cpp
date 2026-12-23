@@ -4911,7 +4911,7 @@ bool Audio::setTimeOffset(int sec){
 }
 //---------------------------------------------------------------------------------------------------------------------
 bool Audio::seekWebFile(uint32_t pos) {
-    if(config.getMode() != PM_DLNA || !pos) return false;
+    if(config.getMode() != PM_DLNA) return false;
     // The request may be queued before the HTTP and audio headers are parsed.
     // Audio::loop() validates the codec and byte range once the web file is ready.
     __atomic_store_n(&m_webSeekRequest, pos, __ATOMIC_RELAXED);

@@ -240,7 +240,15 @@ void NetServer::processQueue(){
           requestOnChange(SDINIT, clientId);
           requestOnChange(GETPLAYERMODE, clientId);
           requestOnChange(RECSTATUS, clientId); 
-          if (config.getMode()==PM_SDCARD) { requestOnChange(SDPOS, clientId); requestOnChange(SDLEN, clientId); requestOnChange(SDSNUFFLE, clientId); } 
+          if (config.getMode()==PM_SDCARD
+#if defined(USE_DLNA)
+              || config.getMode()==PM_DLNA
+#endif
+          ) {
+            requestOnChange(SDPOS, clientId);
+            requestOnChange(SDLEN, clientId);
+            if(config.getMode()==PM_SDCARD) requestOnChange(SDSNUFFLE, clientId);
+          } 
           return; 
           break;
         }

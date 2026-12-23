@@ -235,7 +235,11 @@ void TimeKeeper::_upRSSI(){
 }
 
 void TimeKeeper::_upSDPos(){
-  if(player.isRunning() && config.getMode()==PM_SDCARD) netserver.requestOnChange(SDPOS, 0);
+  if(player.isRunning() && (config.getMode()==PM_SDCARD
+#if defined(USE_DLNA)
+     || config.getMode()==PM_DLNA
+#endif
+  )) netserver.requestOnChange(SDPOS, 0);
 }
 
 void TimeKeeper::timeTask(){
