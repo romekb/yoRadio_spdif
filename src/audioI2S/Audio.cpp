@@ -2615,21 +2615,25 @@ void Audio::loop() {
     if(m_f_running && m_streamType == ST_WEBFILE && getDatamode() == AUDIO_DATA) {
         uint32_t pos = __atomic_exchange_n(&m_webSeekRequest, UINT32_MAX, __ATOMIC_RELAXED);
         if(pos != UINT32_MAX) {
-            if(_client) _client->stop();
-            m_webSeekStart = pos;
-            m_webSeekHeader = true;
-            InBuff.resetBuffer();
-            m_f_playing = false;
-            if(m_codec == CODEC_MP3) MP3Decoder_ClearBuffer();
-            if(m_codec == CODEC_FLAC) FLACDecoderReset();
-            if(m_avr_bitrate && pos >= m_audioDataStart)
-                m_audioCurrentTime = ((uint64_t)(pos - m_audioDataStart) * 8) / m_avr_bitrate;
-            uint32_t fileSize = m_contentlength;
-            if(!httpPrint(m_lastHost, pos)) m_webSeekHeader = false;
-            else {
-                m_contentlength = fileSize;
-                m_streamType = ST_WEBFILE;
+            if((m_codec == CODEC_MP3 || m_codec == CODEC_AAC || m_codec == CODEC_FLAC || m_codec == CODEC_WAV) &&
+               pos >= m_audioDataStart && pos < m_contentlength) {
+                if(_client) _client->stop();
+                m_webSeekStart = pos;
+                m_webSeekHeader = true;
+                InBuff.resetBuffer();
+                m_f_playing = false;
+                if(m_codec == CODEC_MP3) MP3Decoder_ClearBuffer();
+                if(m_codec == CODEC_FLAC) FLACDecoderReset();
+                if(m_avr_bitrate && pos >= m_audioDataStart)
+                    m_audioCurrentTime = ((uint64_t)(pos - m_audioDataStart) * 8) / m_avr_bitrate;
+                uint32_t fileSize = m_contentlength;
+                if(!httpPrint(m_lastHost, pos)) m_webSeekHeader = false;
+                else {
+                    m_contentlength = fileSize;
+                    m_streamType = ST_WEBFILE;
+                }
             }
+            else log_e("DLNA seek: unsupported codec or invalid position");
         }
     }
     if(!m_f_running) {
@@ -4907,9 +4911,9 @@ bool Audio::setTimeOffset(int sec){
 }
 //---------------------------------------------------------------------------------------------------------------------
 bool Audio::seekWebFile(uint32_t pos) {
-    if(config.getMode() != PM_DLNA || m_streamType != ST_WEBFILE || getDatamode() != AUDIO_DATA) return false;
-    if(m_codec != CODEC_MP3 && m_codec != CODEC_AAC && m_codec != CODEC_FLAC && m_codec != CODEC_WAV) return false;
-    if(pos < m_audioDataStart || pos >= m_contentlength) return false;
+    if(config.getMode() != PM_DLNA || !pos) return false;
+    // The request may be queued before the HTTP and audio headers are parsed.
+    // Audio::loop() validates the codec and byte range once the web file is ready.
     __atomic_store_n(&m_webSeekRequest, pos, __ATOMIC_RELAXED);
     return true;
 }
