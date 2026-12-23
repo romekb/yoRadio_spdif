@@ -193,7 +193,7 @@ void encodersLoop(yoEncoder *enc, bool first){
     }
 #   else
     if(first){
-      if(encBtnState == LOW && display.mode() == PLAYER && config.getMode()==PM_SDCARD && player.status() == PLAYING) {
+      if(encBtnState == LOW && display.mode() == PLAYER && config.getMode()!=PM_WEB && player.status() == PLAYING) {
         _seekMode = true;
         _seekReturnTout = millis();
       }
@@ -385,7 +385,7 @@ wkup:
                     display.putRequest(NEWMODE, NUMBERS);
                     display.putRequest(NEXTSTATION, display.numOfNextStation);
                   }
-                } else if(config.getMode()==PM_SDCARD && player.status() == PLAYING) {
+                } else if(config.getMode()!=PM_WEB && player.status() == PLAYING) {
                   irVolRepeat = 3;
                   reptim = millis();
                 } else player.prev(); 
@@ -399,7 +399,7 @@ wkup:
                     display.putRequest(NEWMODE, NUMBERS);
                     display.putRequest(NEXTSTATION, display.numOfNextStation);
                   }
-                } else if(config.getMode()==PM_SDCARD && player.status() == PLAYING) {
+                } else if(config.getMode()!=PM_WEB && player.status() == PLAYING) {
                   irVolRepeat = 4;
                   reptim = millis();
                 } else player.next(); 
