@@ -360,6 +360,9 @@ void Audio::setDefaults() {
     m_f_ssl = false;
     m_f_metadata = false;
     m_f_tts = false;
+    __atomic_store_n(&m_webSeekRequest, UINT32_MAX, __ATOMIC_RELAXED);
+    m_webSeekStart = 0;
+    m_webSeekHeader = false;
     m_f_firstCall = true;                                   // InitSequence for processWebstream and processLokalFile
     m_f_running = false;
     m_f_loop = false;                                       // Set if audio file should loop
@@ -594,7 +597,7 @@ bool Audio::connecttohost(const char* host, const char* user, const char* pwd) {
     return res;
 }
 //---------------------------------------------------------------------------------------------------------------------
-bool Audio::httpPrint(const char* host) {
+bool Audio::httpPrint(const char* host, uint32_t rangeStart) {
     // user and pwd for authentification only, can be empty
 
     if(host == NULL) {
@@ -653,6 +656,11 @@ bool Audio::httpPrint(const char* host) {
     strcat(rqh, "\r\n");
     strcat(rqh, "Accept-Encoding: identity;q=1,*;q=0\r\n");
     strcat(rqh, "User-Agent: Mozilla/5.0\r\n");
+    if(rangeStart != UINT32_MAX) {
+        char range[48];
+        snprintf(range, sizeof(range), "Range: bytes=%lu-\r\n", (unsigned long)rangeStart);
+        strcat(rqh, range);
+    }
     strcat(rqh, "Connection: keep-alive\r\n\r\n");
 
     if(m_f_ssl){ _client = static_cast<WiFiClient*>(&clientsecure); if(port == 80) port = 443;}
@@ -2604,6 +2612,21 @@ uint16_t Audio::get_VUlevel(uint16_t dimension){
 
 void Audio::loop() {
     static uint32_t ms10tim;
+    if(m_f_running && m_streamType == ST_WEBFILE && getDatamode() == AUDIO_DATA) {
+        uint32_t pos = __atomic_exchange_n(&m_webSeekRequest, UINT32_MAX, __ATOMIC_RELAXED);
+        if(pos != UINT32_MAX) {
+            if(_client) _client->stop();
+            m_webSeekStart = pos;
+            m_webSeekHeader = true;
+            InBuff.resetBuffer();
+            m_f_playing = false;
+            if(m_codec == CODEC_MP3) MP3Decoder_ClearBuffer();
+            if(m_codec == CODEC_FLAC) FLACDecoderReset();
+            if(m_avr_bitrate && pos >= m_audioDataStart)
+                m_audioCurrentTime = ((uint64_t)(pos - m_audioDataStart) * 8) / m_avr_bitrate;
+            if(!httpPrint(m_lastHost, pos)) m_webSeekHeader = false;
+        }
+    }
     if(!m_f_running) {
       vuLeft=0; vuRight=0;
 //      config.vuThreshold = 0;
@@ -3378,8 +3401,9 @@ void Audio::processWebFile() {
         m_f_firstCall = false;
         f_webFileDataComplete = false;
         f_stream = false;
-        byteCounter = 0;
-        m_webPlayed = 0;
+        byteCounter = m_webSeekStart;
+        m_webPlayed = byteCounter;
+        m_webSeekStart = 0;
         chunkSize = 0;
         audioDataCount = 0;
         m_t0 = millis();
@@ -3746,6 +3770,7 @@ void Audio::playAudioData(){
 bool Audio::parseHttpResponseHeader() { // this is the response to a GET / request
     static uint32_t notavailablefor = 0;
     if(getDatamode() != HTTP_RESPONSE_HEADER) return false;
+    bool seekStatusOK = false, seekRangeOK = false;
     if(_client->available() == 0) {
       if (notavailablefor == 0) notavailablefor = millis();
       if (millis() - notavailablefor > HEADER_TIMEOUT) {
@@ -3775,6 +3800,18 @@ bool Audio::parseHttpResponseHeader() { // this is the response to a GET / reque
             uint8_t b = _client->read();
             if(b == '\n') {
                 if(!pos){ // empty line received, is the last line of this responseHeader
+                    if(m_webSeekHeader) {
+                        if(!seekStatusOK || !seekRangeOK) {
+                            log_e("DLNA seek: invalid range response");
+                            goto exit;
+                        }
+                        m_webSeekHeader = false;
+                        m_controlCounter = 100;
+                        m_f_firstCall = true;
+                        m_streamType = ST_WEBFILE;
+                        setDatamode(AUDIO_DATA);
+                        return true;
+                    }
                     if(ct_seen) goto lastToDo;
                     else goto exit;
                 }
@@ -3800,6 +3837,15 @@ bool Audio::parseHttpResponseHeader() { // this is the response to a GET / reque
             for(int i=0; i< posColon; i++) {
                 rhl[i] = toLowerCase(rhl[i]);
             }
+        }
+
+        if(m_webSeekHeader) {
+            if(startsWith(rhl, "HTTP/")) seekStatusOK = atoi(rhl + 9) == 206;
+            else if(startsWith(rhl, "content-range:")) {
+                unsigned long first = 0;
+                seekRangeOK = sscanf(rhl + 14, " bytes %lu-", &first) == 1 && first == m_webSeekStart;
+            }
+            continue;
         }
 
         if(startsWith(rhl, "HTTP/")){ // HTTP status error code
@@ -4853,6 +4899,14 @@ bool Audio::setTimeOffset(int sec){
         return true;
     }
     return false;
+}
+//---------------------------------------------------------------------------------------------------------------------
+bool Audio::seekWebFile(uint32_t pos) {
+    if(config.getMode() != PM_DLNA || m_streamType != ST_WEBFILE || getDatamode() != AUDIO_DATA) return false;
+    if(m_codec != CODEC_MP3 && m_codec != CODEC_AAC && m_codec != CODEC_FLAC && m_codec != CODEC_WAV) return false;
+    if(pos < m_audioDataStart || pos >= m_contentlength) return false;
+    __atomic_store_n(&m_webSeekRequest, pos, __ATOMIC_RELAXED);
+    return true;
 }
 //---------------------------------------------------------------------------------------------------------------------
 bool Audio::setFilePos(uint32_t pos) {
