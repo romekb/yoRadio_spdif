@@ -11,6 +11,7 @@ Obsługiwany jest standardowy układ ESP32 WROVER (lub WROOM + zewnętrzna pami�
 ** nie testowałem tych modeli TFT ale powinny działać.
 
 Co nowego lub się zmieniło:
+- Dodano przewijanie (seek) na plikach z DLNA (jak z SD). Dostępne z www/ir/touchscreen/encoder. Działą dla MP3 i Flac. Nie działa dla plików M4A. Z pilota - długie naciśnięcie następny/poprzedni.
 - Dodano odtwarzanie z serwerów DLNA będących w sieci lokalnej i wyszukiwanych po UPnP. Szczegółowy opis poniżej. Wymagane ponowne wgranie zawartości folderu data/www do SPIFFS, oraz odświeżenie cache przeglądarki.
 - Dodano funkcje REC (nagrywanie streamu w trybie WEB). Stream zapisywany jest w oryginalnym formacie na kartę SD do folderu /RECORDINGS. Wymagane ponowne wgranie zawartości folderu data/www do SPIFFS, oraz odświeżenie cache przeglądarki. Szczegółowy opis poniżej.
 - Poprawiono i ulepszono driver wyświetlacza AXS15231B (GUITION JC3248W535). Zmniejszone obciążenie procesora przez obsługę tego wyświetlacza.
@@ -83,6 +84,7 @@ Tested with ST7789 320x240 and 272x76 displays, AXS15231B and NV3041A 480x320 fr
 Standard ESP32 WROVER (or WROOM + External PSRAM) or ESP32-S3 is supported. PSRAM is required especially for AXS15231B display. The recommended version of the ESP32 package for Arduino is 3.0.7.
 
 What's new or changed:
+- Added seeking functionality for DLNA files (similar to SD card playback). Accessible via web interface, IR remote, touchscreen, or encoder. Works for MP3 and FLAC files; does not work for M4A files. On IR remote - longpress prev/next.
 - Added playback from DLNA servers located on the local network, discovered via UPnP. See the detailed description below. Requires re-uploading the contents of the `data/www` folder to SPIFFS and clearing your browser cache.
 - Added a REC function (stream recording in WEB mode). The stream is saved in its original format to the `/RECORDINGS` folder on the SD card. Requires re-uploading the contents of the `data/www` folder to SPIFFS and clearing your browser cache. See the detailed description below.
 - The AXS15231B (GUITION JC3248W535) display driver has been fixed and improved. CPU load resulting from the operation of this display has been reduced.
