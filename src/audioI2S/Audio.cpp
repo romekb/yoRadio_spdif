@@ -3398,7 +3398,8 @@ void Audio::processWebFile() {
 
     // if the buffer is often almost empty issue a warning  - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
     if(!f_webFileDataComplete && f_stream){
-        if(slowStreamDetection(InBuff.bufferFilled(), maxFrameSize)) f_webFileDataComplete = true;
+        if(slowStreamDetection(InBuff.bufferFilled(), maxFrameSize) &&
+           byteCounter > (m_contentlength/8)*7) f_webFileDataComplete = true;
     }
 
     availableBytes = min((uint32_t)InBuff.writeSpace(), availableBytes);

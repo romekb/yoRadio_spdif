@@ -1,3 +1,4 @@
+#include "esp32-hal.h"
 #include "esp32-hal-gpio.h"
 //v0.9.670 // Módosítva. "hanglépték"
 #include "Arduino.h"
@@ -270,6 +271,23 @@ void irNumber(uint8_t num) {
 }
 
 void irLoop() {
+  static uint32_t reptim;
+
+  switch (irVolRepeat) {
+    case 3: if(reptim && millis()-reptim > 300) {
+              player.prev(); 
+              reptim = 0;
+              irVolRepeat = 0; 
+            }
+            break;
+    case 4: if(reptim && millis()-reptim > 300) {
+              player.next(); 
+              reptim = 0; 
+              irVolRepeat = 0;
+            }
+            break;
+  }
+
   if (irrecv.decode(&irResults, NULL, IR_REC_PARAMS)) {
     if(irResults.value<256) return;
     if (netserver.irRecordEnable) {
@@ -279,6 +297,7 @@ void irLoop() {
       netserver.irToWs(typeToString(irResults.decode_type, irResults.repeat).c_str(), irResults.value);
       return;
     }
+
     if (!irResults.repeat/* && irResults.command!=0*/) {
       irVolRepeat = 0;
     }
@@ -289,6 +308,18 @@ void irLoop() {
         }
       case 2: {
           controlsEvent(display.mode() == STATIONS ? true : false, 0, true);
+          break;
+        }
+      case 3: {
+          int32_t step = (player.sd_max - player.sd_min) / 20;
+          if(player.getFilePos()-player.inBufferFilled() > player.sd_min+step) player.SDSeekTo(-5); 
+          reptim = 0; 
+          break;
+        }
+      case 4: {
+          int32_t step = (player.sd_max - player.sd_min) / 20;
+          if(player.getFilePos()-player.inBufferFilled() < player.sd_max-step) player.SDSeekTo(5);  
+          reptim = 0; 
           break;
         }
     }
@@ -347,22 +378,30 @@ wkup:
                 break;
               }
             case IR_PREV: {
+                irVolRepeat = 0;
                 if(display.mode() == NUMBERS) { 
                   if(display.numOfNextStation > 1) { 
                     display.numOfNextStation--; 
                     display.putRequest(NEWMODE, NUMBERS);
                     display.putRequest(NEXTSTATION, display.numOfNextStation);
                   }
+                } else if(config.getMode()==PM_SDCARD && player.status() == PLAYING) {
+                  irVolRepeat = 3;
+                  reptim = millis();
                 } else player.prev(); 
                 break; 
               }
             case IR_NEXT: { 
+                irVolRepeat = 0;
                 if(display.mode() == NUMBERS) { 
                   if(display.numOfNextStation < config.playlistLength()) {
                     display.numOfNextStation++; 
                     display.putRequest(NEWMODE, NUMBERS);
                     display.putRequest(NEXTSTATION, display.numOfNextStation);
                   }
+                } else if(config.getMode()==PM_SDCARD && player.status() == PLAYING) {
+                  irVolRepeat = 4;
+                  reptim = millis();
                 } else player.next(); 
                 break; 
               }
