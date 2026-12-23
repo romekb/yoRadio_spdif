@@ -2612,7 +2612,7 @@ uint16_t Audio::get_VUlevel(uint16_t dimension){
 
 void Audio::loop() {
     static uint32_t ms10tim;
-    if(m_f_running && m_streamType == ST_WEBFILE && getDatamode() == AUDIO_DATA) {
+    if(m_f_running && m_streamType == ST_WEBFILE && getDatamode() == AUDIO_DATA && m_controlCounter == 100) {
         uint32_t pos = __atomic_exchange_n(&m_webSeekRequest, UINT32_MAX, __ATOMIC_RELAXED);
         if(pos != UINT32_MAX) {
             if((m_codec == CODEC_MP3 || m_codec == CODEC_AAC || m_codec == CODEC_FLAC || m_codec == CODEC_WAV) &&
