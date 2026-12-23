@@ -387,7 +387,8 @@ void Player::SDSeekTo(int16_t value) {
   int32_t curr = getFilePos()-player.inBufferFilled() + step*value;
   if(curr > sd_max-sd_min-512) curr = sd_max-sd_min-512;
   if(curr < 0) curr = 0;
-  config.setSDpos(curr);
+  if(config.getMode() == PM_DLNA) seekWebFile(curr + sd_min);
+  else config.setSDpos(curr);
 }
 
 
