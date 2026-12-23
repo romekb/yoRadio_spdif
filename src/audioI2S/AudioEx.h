@@ -188,6 +188,7 @@ public:
     void setConnectionTimeout(uint16_t timeout_ms, uint16_t timeout_ms_ssl);
     bool setAudioPlayPosition(uint16_t sec);
     bool setFilePos(uint32_t pos);
+    bool seekWebFile(uint32_t pos);
     bool audioFileSeek(const float speed);
     bool setTimeOffset(int sec);
     bool setPinout(uint8_t BCLK, uint8_t LRC, uint8_t DOUT, int8_t DIN = I2S_PIN_NO_CHANGE, int8_t MCK = I2S_PIN_NO_CHANGE);
@@ -238,7 +239,7 @@ private:
     bool latinToUTF8(char* buff, size_t bufflen);
     //void setDefaults(); // free buffers and set defaults
     void initInBuff();
-    bool httpPrint(const char* host);
+    bool httpPrint(const char* host, uint32_t rangeStart = UINT32_MAX);
     void processLocalFile();
     void processWebStream();
     void processWebFile();
@@ -599,6 +600,9 @@ private:
     uint8_t         m_vuTimer;
     float           m_limit_left, m_limit_right;
     uint32_t        m_webPlayed;
+    uint32_t        m_webSeekRequest = UINT32_MAX;
+    uint32_t        m_webSeekStart = 0;
+    bool            m_webSeekHeader = false;
 };
 
 //----------------------------------------------------------------------------------------------------------------------
