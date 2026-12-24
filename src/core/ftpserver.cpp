@@ -172,6 +172,7 @@ bool SDCardFTPServer::resolvePath(const String &input, FS* &fs, String &localPat
     fs = &SPIFFS;
     localPath = path.startsWith("/[ SPIFFS ]") ? path.substring(11) : path.substring(7);
     if (!localPath.length()) localPath = "/";
+    if (localPath.length() > 1 && localPath.endsWith("/")) localPath.remove(localPath.length() - 1);
     if (localPath == FTP_SPIFFS_DIRS || localPath == FTP_SPIFFS_DIRS_TMP) return false;
     return true;
   }
