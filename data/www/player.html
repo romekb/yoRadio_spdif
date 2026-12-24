@@ -192,6 +192,8 @@
 #searchradio.hidden, #searchradiosvg.hidden { display: none !important; }
 /* SD mode: the mode switch to WEB is visible. */
 body:has(#modesd:not(.hidden)) #searchradiosvg { display: none !important; }
+/* REC is available only in WEB mode; the DLNA icon marks the non-WEB mode. */
+body:has(#dlnasvg:not(.hidden)) #recbutton { display: none !important; }
 /* Custom filter (player) */
 #customfilter { width: 100%; margin: 15px 0 90px 0; position: relative; } /* Zwiększono z 23px na 50px */
 #custominput { width: 100%; height: 40px; padding: 8px; border: 2px solid var(--accent-color); border-radius: 5px; background: var(--main-bg-color); color: var(--main-text-color); line-height: normal; box-sizing: border-box; cursor: pointer; }
