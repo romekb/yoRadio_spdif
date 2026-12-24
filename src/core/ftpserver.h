@@ -61,6 +61,7 @@ class SDCardFTPServer {
   void acceptData();
   void transferStep();
   void closeTransfer(bool success);
+  void resumePlaybackStep();
   void listStep();
   void sendListEntry(File &entry);
 };
