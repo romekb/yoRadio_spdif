@@ -93,7 +93,6 @@ function onMessage(event) {
       getId('snuffle').classList.add('hidden');
       getId('searchradiosvg').classList.toggle('hidden', modedlna);
       getId('searchdlnasvg').classList.toggle('hidden', !modedlna);
-      getId('dlnaplsvg').classList.toggle('hidden', !modedlna);
       getId('toggleplaylist').classList.remove('active');
       getId('toggleplaylist').dataset.command = 'toggle';
       generatePlaylist(`http://${hostname}/data/playlist.csv`+"?"+new Date().getTime());
