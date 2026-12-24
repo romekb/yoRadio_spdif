@@ -670,7 +670,7 @@ void handleNotFound(AsyncWebServerRequest * request) {
     if(config.getMode()==PM_DLNA) playerMode = "modedlna";
 #endif
     snprintf(variablesBuffer, sizeof(variablesBuffer), "var yoVersion='%s';\nvar formAction='%s';\nvar playMode='%s';\nvar yoDlnaMode='%s';\n", YOVERSION, (network.status == CONNECTED && !config.emptyFS)?"webboard":"", (network.status == CONNECTED)?"player":"ap", playerMode);
-    request->send(200, "text/html", variablesBuffer);
+    request->send(200, "application/javascript", variablesBuffer);
     return;
   }
   if (strcmp(request->url().c_str(), "/settings.html") == 0 || strcmp(request->url().c_str(), "/update.html") == 0 || strcmp(request->url().c_str(), "/ir.html") == 0){
