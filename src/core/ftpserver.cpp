@@ -286,24 +286,54 @@ void SDCardFTPServer::sendListEntry(File &entry) {
 }
 
 void SDCardFTPServer::listStep() {
-  if (!_directory || !_data) { closeTransfer(false); return; }
-  // A small amount of work per loop keeps audio decoding responsive.
+  if (!_data) { closeTransfer(false); return; }
+  if (_virtualRootListing) {
+    _data.print("drwxr-xr-x 1 ftp ftp          0 Jan  1 00:00 SD_CARD\r\n");
+    _data.print("drwxr-xr-x 1 ftp ftp          0 Jan  1 00:00 SPIFFS\r\n");
+    closeTransfer(true);
+    return;
+  }
+  // An empty SPIFFS directory may exist only in the FTP metadata.
+  if (!_directory) { closeTransfer(true); return; }
   for (uint8_t n = 0; n < 4; ++n) {
     bool isDir = false;
     String name = _directory.getNextFileName(&isDir);
     if (name.isEmpty()) { closeTransfer(true); return; }
-    String full = name;
-    File entry = sdman.open(full, FILE_READ);
-    if (entry) {
-      _data.printf("%s 1 ftp ftp %10u Jan  1 00:00 %s\r\n",
-                   isDir ? "drwxr-xr-x" : "-rw-r--r--",
-                   (unsigned)entry.size(),
-                   full.substring(full.lastIndexOf('/') + 1).c_str());
-      entry.close();
+    if (_transferFS == &SPIFFS) {
+      String prefix = _spiffsListPath;
+      if (prefix != "/" && name.startsWith(prefix)) name = name.substring(prefix.length());
+      while (name.startsWith("/")) name.remove(0, 1);
+      if (!name.length()) continue;
+      int slash = name.indexOf('/');
+      String child = slash >= 0 ? name.substring(0, slash) : name;
+      if (child == ".__ftpdirs" || child == ".__ftpdirs.tmp") continue;
+      String token = "|" + child + "|";
+      if (_spiffsSeen.indexOf(token) >= 0) continue;
+      _spiffsSeen += child + "|";
+      bool directory = slash >= 0 || isDir;
+      if (directory) {
+        _data.printf("drwxr-xr-x 1 ftp ftp %10u Jan  1 00:00 %s\r\n", 0U, child.c_str());
+      } else {
+        String full = _spiffsListPath == "/" ? "/" + child : _spiffsListPath + "/" + child;
+        File entry = SPIFFS.open(full, FILE_READ);
+        if (entry) {
+          _data.printf("-rw-r--r-- 1 ftp ftp %10u Jan  1 00:00 %s\r\n", (unsigned)entry.size(), child.c_str());
+          entry.close();
+        }
+      }
+    } else {
+      String full = name;
+      File entry = _transferFS->open(full, FILE_READ);
+      if (entry) {
+        _data.printf("%s 1 ftp ftp %10u Jan  1 00:00 %s\r\n",
+                     isDir ? "drwxr-xr-x" : "-rw-r--r--",
+                     (unsigned)entry.size(),
+                     full.substring(full.lastIndexOf('/') + 1).c_str());
+        entry.close();
+      }
     }
   }
 }
-
 void SDCardFTPServer::transferStep() {
   if (_transfer == IDLE) return;
   // Wait until Player has processed PR_STOP before accessing the SD card.
