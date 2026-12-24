@@ -129,6 +129,13 @@ bool CommandHandler::exec(const char *command, const char *value, uint8_t cid) {
   if (strEquals(command, "telnet")){ config.saveValue(&config.store.telnet, static_cast<bool>(atoi(value))); telnet.toggle(); return true; }
   if (strEquals(command, "watchdog")){ config.saveValue(&config.store.watchdog, static_cast<bool>(atoi(value))); return true; }
   if (strEquals(command, "ftp")){ config.saveValue(&config.store.ftpServer, static_cast<bool>(atoi(value))); return true; }
+  if (strEquals(command, "ftpspiffs")){
+    uint16_t flags = config.store._reserved;
+    if (atoi(value)) flags |= FTP_SPIFFS_FLAG;
+    else flags &= ~FTP_SPIFFS_FLAG;
+    config.saveValue(&config.store._reserved, flags);
+    return true;
+  }
   if (strEquals(command, "nameday")) { display.putRequest(CLEARALLBITRATE); config.saveValue(&config.store.nameday, static_cast<bool>(atoi(value))); display.putRequest(DBITRATE); return true; }
   
   if (strEquals(command, "tzh"))        { config.saveValue(&config.store.tzHour, static_cast<int8_t>(atoi(value))); return true; }
