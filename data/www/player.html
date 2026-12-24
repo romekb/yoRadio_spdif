@@ -151,63 +151,153 @@
   <div id="copy">powered by <a target="_blank" href="https://github.com/e2002/yoradio/">ёRadio</a><span id="version"></span> | edit M.B<br></div>
   </div><!--playerwrap-->
   <div id="pleditorwrap" class="hidden" data-target="toggleplaylist">
-  <div id="pleditor">
-    <h2>Playlist Editor<div class="gb local" data-command="toggle" data-target="pleditorwrap">
-      <svg viewBox="0 0 24 24" class="stroke">
-        <path d="M18 6l-12 12"></path>
-        <path d="M6 6l12 12"></path>
-      </svg>
-    </div></h2>
-    <audio controls src="" id="audiopreview"></audio>
-    <div id="previewinfo"></div>
-    <div id="pleheader"><span class="space"><input type="checkbox" class="local" data-command="plselect" /></span><span class="plename">Name</span><span class="pleurl">URL</span><span class="pleovol">Ovol</span><span class="pleovol">Genre</span></div>
-    <ol id="pleditorcontent">
-    </ol><pleditorcontent>
-    <div class="formbuttons" id="bankselectwrap">
-      <label for="bankselectinput">Choose a playlist from the WEB</label>
-      <div id="bankselectfilter">
-        <input type="text" id="bankselectinput" placeholder="Select a bank..." class="pleinput" readonly>
-        <div id="bankselectoptions" class="hidden">
-          <div class="bankselectoption" data-value="">Select a bank...</div>
-          <div class="bankselectoption" data-value="plbank1">Bank 1 General</div>
-          <div class="bankselectoption" data-value="plbank2">Bank 2 Jazz</div>
-          <div class="bankselectoption" data-value="plbank3">Bank 3 Metal</div>
-          <div class="bankselectoption" data-value="plbank4">Bank 4 Pop</div>
-          <div class="bankselectoption" data-value="plbank5">Bank 5 Rock</div>
+    <div id="pleditor">
+      <h2>
+        Playlist Editor
+        <div class="gb local" data-command="toggle" data-target="pleditorwrap">
+          <svg viewBox="0 0 24 24" class="stroke">
+            <path d="M18 6l-12 12"></path>
+            <path d="M6 6l12 12"></path>
+          </svg>
+        </div>
+      </h2>
+      <audio controls src="" id="audiopreview"></audio>
+      <div id="previewinfo"></div>
+      <div id="pleheader">
+        <span class="space">
+          <input type="checkbox" class="local" data-command="plselect" />
+        </span>
+        <span class="plename">Name</span>
+        <span class="pleurl">URL</span>
+        <span class="pleovol">Ovol</span>
+        <span class="pleovol">Genre</span>
+      </div>
+      <ol id="pleditorcontent"></ol>
+      <div class="formbuttons" id="bankselectwrap">
+        <label for="bankselectinput">Choose a playlist from the WEB</label>
+        <div id="bankselectfilter">
+          <input type="text" id="bankselectinput" placeholder="Select a bank..." class="pleinput" readonly>
+          <div id="bankselectoptions" class="hidden">
+            <div class="bankselectoption" data-value="">Select a bank...</div>
+            <div class="bankselectoption" data-value="plbank1">Bank 1 General</div>
+            <div class="bankselectoption" data-value="plbank2">Bank 2 Jazz</div>
+            <div class="bankselectoption" data-value="plbank3">Bank 3 Metal</div>
+            <div class="bankselectoption" data-value="plbank4">Bank 4 Pop</div>
+            <div class="bankselectoption" data-value="plbank5">Bank 5 Rock</div>
+          </div>
         </div>
       </div>
-    </div>
-    
-    <div class="formbuttons">
-      <label for="file-upload" class="fb" data-name="plimport">Import</label><input id="file-upload" type="file" accept=".txt, .csv" onchange="doPlUpload(this)" hidden/>
-      <div class="fb local" data-command="plexport">Export</div>
-      <div class="fb local" data-command="pladd">Add</div>
-      <div class="fb local" data-command="pldel">Remove</div>
-      <div class="fb local" data-command="plsubmit">Save</div>
-    </div>
-  </div><!--pleditor-->
-</div><!--pleditorwrap-->
-<style>
+      <div class="formbuttons">
+        <label for="file-upload" class="fb" data-name="plimport">Import</label>
+        <input id="file-upload" type="file" accept=".txt, .csv" onchange="doPlUpload(this)" hidden>
+        <div class="fb local" data-command="plexport">Export</div>
+        <div class="fb local" data-command="pladd">Add</div>
+        <div class="fb local" data-command="pldel">Remove</div>
+        <div class="fb local" data-command="plsubmit">Save</div>
+      </div>
+    </div><!--pleditor-->
+  </div><!--pleditorwrap-->
+<style> 
 /* Hide the search control in SD mode, regardless of button display styles. */
-#searchradio.hidden, #searchradiosvg.hidden { display: none !important; }
+#searchradio.hidden,
+#searchradiosvg.hidden {
+  display: none !important;
+}
+
 /* SD mode: the mode switch to WEB is visible. */
-body:has(#modesd:not(.hidden)) #searchradiosvg { display: none !important; }
+body:has(#modesd:not(.hidden)) #searchradiosvg {
+  display: none !important;
+}
+
 /* REC is available only in WEB mode; hide it in SD and DLNA modes. */
 body:has(#modesd:not(.hidden)) #recbutton,
-body:has(#dlnaseeksvg:not(.hidden)) #recbutton { display: none !important; }
-/* Custom filter (player) */
-#customfilter { width: 100%; margin: 15px 0 90px 0; position: relative; } /* Zwiększono z 23px na 50px */
-#custominput { width: 100%; height: 40px; padding: 8px; border: 2px solid var(--accent-color); border-radius: 5px; background: var(--main-bg-color); color: var(--main-text-color); line-height: normal; box-sizing: border-box; cursor: pointer; }
-#custominput:focus { outline: none; border-color: var(--accent-color); }
-#customoptions { position: absolute; top: 100%; left: 0; right: 0; background: var(--main-bg-color); border: 2px solid var(--accent-color); border-top: none; border-radius: 0 0 5px 5px; max-height: 80px; overflow-y: auto; z-index: 10; scrollbar-color: var(--accent-dark) var(--main-bg-color); scrollbar-width: thin; }
-#customoptions::-webkit-scrollbar { width: 5px; background-color: var(--main-bg-color); }
-#customoptions::-webkit-scrollbar-thumb { background: var(--accent-dark); }
-#customoptions::-webkit-scrollbar-thumb:hover { background: var(--accent-color); }
-#customoptions::-webkit-scrollbar-track { background: var(--main-bg-color); }
-.customoption { padding: 8px; cursor: pointer; color: var(--main-text-color); }
-.customoption:hover { background: var(--playlist-hover); }
-.customoption.selected { background: var(--accent-color); color: var(--accent-text-color); }
-/* Bank select styles */
+body:has(#dlnaseeksvg:not(.hidden)) #recbutton {
+  display: none !important;
+}
+
+/* Custom filter (player). */
+#customfilter {
+  width: 100%;
+  margin: 15px 0 90px 0;
+  position: relative;
+}
+
+#custominput {
+  width: 100%;
+  height: 40px;
+  padding: 8px;
+  border: 2px solid var(--accent-color);
+  border-radius: 5px;
+  background: var(--main-bg-color);
+  color: var(--main-text-color);
+  line-height: normal;
+  box-sizing: border-box;
+  cursor: pointer;
+}
+
+#custominput:focus {
+  outline: none;
+  border-color: var(--accent-color);
+}
+
+#customoptions {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  background: var(--main-bg-color);
+  border: 2px solid var(--accent-color);
+  border-top: none;
+  border-radius: 0 0 5px 5px;
+  max-height: 80px;
+  overflow-y: auto;
+  z-index: 10;
+  scrollbar-color: var(--accent-dark) var(--main-bg-color);
+  scrollbar-width: thin;
+}
+
+/* Shared scrollbar styling for both custom lists. */
+#customoptions::-webkit-scrollbar,
+#bankselectoptions::-webkit-scrollbar {
+  width: 5px;
+  background-color: var(--main-bg-color);
+}
+
+#customoptions::-webkit-scrollbar-thumb,
+#bankselectoptions::-webkit-scrollbar-thumb {
+  background: var(--accent-dark);
+}
+
+#customoptions::-webkit-scrollbar-thumb:hover,
+#bankselectoptions::-webkit-scrollbar-thumb:hover {
+  background: var(--accent-color);
+}
+
+#customoptions::-webkit-scrollbar-track,
+#bankselectoptions::-webkit-scrollbar-track {
+  background: var(--main-bg-color);
+}
+
+/* Shared option styling. */
+.customoption,
+.bankselectoption {
+  padding: 8px;
+  cursor: pointer;
+  color: var(--main-text-color);
+}
+
+.customoption:hover,
+.bankselectoption:hover {
+  background: var(--playlist-hover);
+}
+
+.customoption.selected,
+.bankselectoption.selected {
+  background: var(--accent-color);
+  color: var(--accent-text-color);
+}
+
+/* Playlist bank selector. */
 #bankselect {
   width: calc(100% - 10px) !important;
   margin: 0 5px;
@@ -220,19 +310,50 @@ body:has(#dlnaseeksvg:not(.hidden)) #recbutton { display: none !important; }
   line-height: normal;
   box-sizing: border-box;
 }
-/* Bank select custom filter styles */
-#bankselectfilter { width: calc(100% - 10px); margin: 0 5px; position: relative; }
-#bankselectinput { width: 100%; height: 40px; padding: 8px; border: 2px solid var(--accent-color); border-radius: 5px; background: var(--main-bg-color); color: var(--main-text-color); line-height: normal; box-sizing: border-box; cursor: pointer; }
-#bankselectinput:focus { outline: none; border-color: var(--accent-color); }
-#bankselectoptions { position: absolute; bottom: 100%; background: var(--main-bg-color); border: 2px solid var(--accent-color); border-bottom: none; border-radius: 5px 5px 0 0; max-height: 150px; overflow-y: auto; z-index: 10; scrollbar-color: var(--accent-dark) var(--main-bg-color); scrollbar-width: thin; width: 100%; box-sizing: border-box; left: 0; right: 0; }
-#bankselectoptions::-webkit-scrollbar { width: 5px; background-color: var(--main-bg-color); }
-#bankselectoptions::-webkit-scrollbar-thumb { background: var(--accent-dark); }
-#bankselectoptions::-webkit-scrollbar-thumb:hover { background: var(--accent-color); }
-#bankselectoptions::-webkit-scrollbar-track { background: var(--main-bg-color); }
-.bankselectoption { padding: 8px; cursor: pointer; color: var(--main-text-color); }
-.bankselectoption:hover { background: var(--playlist-hover); }
-.bankselectoption.selected { background: var(--accent-color); color: var(--accent-text-color); }
-/* Label styles */
+
+#bankselectfilter {
+  width: calc(100% - 10px);
+  margin: 0 5px;
+  position: relative;
+}
+
+#bankselectinput {
+  width: 100%;
+  height: 40px;
+  padding: 8px;
+  border: 2px solid var(--accent-color);
+  border-radius: 5px;
+  background: var(--main-bg-color);
+  color: var(--main-text-color);
+  line-height: normal;
+  box-sizing: border-box;
+  cursor: pointer;
+}
+
+#bankselectinput:focus {
+  outline: none;
+  border-color: var(--accent-color);
+}
+
+#bankselectoptions {
+  position: absolute;
+  bottom: 100%;
+  background: var(--main-bg-color);
+  border: 2px solid var(--accent-color);
+  border-bottom: none;
+  border-radius: 5px 5px 0 0;
+  max-height: 150px;
+  overflow-y: auto;
+  z-index: 10;
+  scrollbar-color: var(--accent-dark) var(--main-bg-color);
+  scrollbar-width: thin;
+  width: 100%;
+  box-sizing: border-box;
+  left: 0;
+  right: 0;
+}
+
+/* Bank selector label. */
 label[for="bankselectinput"] {
   display: block !important;
   margin: 12px 0 12px 0 !important;
@@ -240,11 +361,12 @@ label[for="bankselectinput"] {
   font-weight: bold !important;
   color: var(--main-hl-color) !important;
 }
-/* Wrapper column layout: label above select and full width */
+
+/* Label above the full-width bank selector. */
 #bankselectwrap {
   display: flex;
   flex-direction: column;
   align-items: stretch;
   width: 100%;
 }
-
+</style>
