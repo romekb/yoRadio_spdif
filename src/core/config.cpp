@@ -176,6 +176,10 @@ void Config::_setupVersion(){
       EEPROM.put(getAddr(&store.dlnaLastTrack), store.dlnaLastTrack);
       EEPROM.commit();
       break;
+    case 7:
+      // FTP was previously always enabled; preserve that behavior on upgrade.
+      saveValue(&store.ftpServer, true);
+      break;
     default:
       break;
   }
@@ -759,6 +763,7 @@ void Config::setDefaults() {
   memset(store.dlnaServerLocation, 0, sizeof(store.dlnaServerLocation));
   memset(store.dlnaPlaylistObjectId, 0, sizeof(store.dlnaPlaylistObjectId));
   store.dlnaLastTrack = 1;
+  store.ftpServer = true;
   eepromWrite(EEPROM_START, store);
 }
 
