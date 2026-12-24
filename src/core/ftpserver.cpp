@@ -149,15 +149,17 @@ bool SDCardFTPServer::resolvePath(const String &input, FS* &fs, String &localPat
     virtualRoot = true;
     return true;
   }
-  if (path == "/SD_CARD" || path.startsWith("/SD_CARD/")) {
+  if (path == "/[ SD_CARD ]" || path.startsWith("/[ SD_CARD ]/") ||
+      path == "/SD_CARD" || path.startsWith("/SD_CARD/")) {
     fs = &sdman;
-    localPath = path.substring(8);
+    localPath = path.startsWith("/[ SD_CARD ]") ? path.substring(12) : path.substring(8);
     if (!localPath.length()) localPath = "/";
     return true;
   }
-  if (path == "/SPIFFS" || path.startsWith("/SPIFFS/")) {
+  if (path == "/[ SPIFFS ]" || path.startsWith("/[ SPIFFS ]/") ||
+      path == "/SPIFFS" || path.startsWith("/SPIFFS/")) {
     fs = &SPIFFS;
-    localPath = path.substring(7);
+    localPath = path.startsWith("/[ SPIFFS ]") ? path.substring(11) : path.substring(7);
     if (!localPath.length()) localPath = "/";
     if (localPath == FTP_SPIFFS_DIRS || localPath == FTP_SPIFFS_DIRS_TMP) return false;
     return true;
