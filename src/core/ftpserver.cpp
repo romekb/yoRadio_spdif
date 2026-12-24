@@ -460,35 +460,60 @@ void SDCardFTPServer::command(String line) {
   else if (verb == "STOR") startTransfer(UPLOADING, arg, false);
   else if (verb == "APPE") startTransfer(UPLOADING, arg, true);
   else if (verb == "MKD" || verb == "XMKD") {
-    String path = normalizePath(arg);
-    reply(sdman.mkdir(path) ? 257 : 550, "Directory create");
-  } else if (verb == "RMD" || verb == "XRMD") {
-    String path = normalizePath(arg);
-    reply(sdman.rmdir(path) ? 250 : 550, "Directory remove");
-  } else if (verb == "DELE") {
-    String path = normalizePath(arg);
-    bool removed = sdman.remove(path);
-    if (removed) {
-      _indexDirty = true;
-      _indexChangeAt = millis();
+    FS* fs = nullptr; String path; bool root = false;
+    if (!resolvePath(arg, fs, path, root) || root) { reply(550, "Directory create"); return; }
+    if (fs == &sdman) {
+      reply(!sdman.ready ? 550 : (sdman.mkdir(path) ? 257 : 550), "Directory create");
+    } else {
+      String parent = path.substring(0, path.lastIndexOf('/'));
+      if (!parent.length()) parent = "/";
+      bool parentOK = ftpSpiffsDirExists(parent);
+      File existing = SPIFFS.open(path, FILE_READ);
+      bool isExistingDir = existing && existing.isDirectory();
+      bool isExistingFile = existing && !existing.isDirectory();
+      if (existing) existing.close();
+      bool created = parentOK && !isExistingDir && !isExistingFile && ftpSpiffsSaveDir(path, true);
+      reply(created ? 257 : 550, "Directory create");
     }
+  } else if (verb == "RMD" || verb == "XRMD") {
+    FS* fs = nullptr; String path; bool root = false;
+    if (!resolvePath(arg, fs, path, root) || root || path == "/") { reply(550, "Directory remove"); return; }
+    if (fs == &sdman) reply(!sdman.ready ? 550 : (sdman.rmdir(path) ? 250 : 550), "Directory remove");
+    else reply(ftpSpiffsDirExists(path) && ftpSpiffsDirEmpty(path) && ftpSpiffsSaveDir(path, false) ? 250 : 550, "Directory remove");
+  } else if (verb == "DELE") {
+    FS* fs = nullptr; String path; bool root = false;
+    if (!resolvePath(arg, fs, path, root) || root || (fs == &sdman && !sdman.ready)) { reply(550, "File delete"); return; }
+    File target = fs->open(path, FILE_READ);
+    bool isFile = target && !target.isDirectory();
+    if (target) target.close();
+    bool removed = isFile && fs->remove(path);
+    if (removed && fs == &sdman) { _indexDirty = true; _indexChangeAt = millis(); }
     reply(removed ? 250 : 550, "File delete");
   } else if (verb == "RNFR") {
-    _renameFrom = normalizePath(arg);
-    reply(sdman.exists(_renameFrom) ? 350 : 550, "Send RNTO");
-  } else if (verb == "RNTO") {
-    String path = normalizePath(arg);
-    bool renamed = _renameFrom.length() && sdman.rename(_renameFrom, path);
-    if (renamed) {
-      _indexDirty = true;
-      _indexChangeAt = millis();
+    FS* fs = nullptr; String path; bool root = false;
+    bool valid = resolvePath(arg, fs, path, root) && !root && !(fs == &sdman && !sdman.ready);
+    if (valid) {
+      File target = fs->open(path, FILE_READ);
+      valid = target && !target.isDirectory();
+      if (target) target.close();
     }
+    _renameFrom = valid ? normalizePath(arg) : "";
+    reply(valid ? 350 : 550, "Send RNTO");
+  } else if (verb == "RNTO") {
+    FS* fromFS = nullptr; FS* toFS = nullptr; String fromPath, toPath; bool fromRoot = false, toRoot = false;
+    bool validFrom = _renameFrom.length() && resolvePath(_renameFrom, fromFS, fromPath, fromRoot);
+    bool validTo = resolvePath(arg, toFS, toPath, toRoot);
+    bool renamed = validFrom && validTo && !fromRoot && !toRoot && fromFS == toFS &&
+                   !(fromFS == &sdman && !sdman.ready) && fromFS->rename(fromPath, toPath);
+    if (renamed && fromFS == &sdman) { _indexDirty = true; _indexChangeAt = millis(); }
     reply(renamed ? 250 : 550, "Rename");
     _renameFrom = "";
   } else if (verb == "SIZE") {
-    File f = sdman.open(normalizePath(arg), FILE_READ);
-    if (f) { reply(213, String((unsigned long)f.size())); f.close(); }
-    else reply(550, "File unavailable");
+    FS* fs = nullptr; String path; bool root = false;
+    if (!resolvePath(arg, fs, path, root) || root || (fs == &sdman && !sdman.ready)) { reply(550, "File unavailable"); return; }
+    File f = fs->open(path, FILE_READ);
+    if (f && !f.isDirectory()) { reply(213, String((unsigned long)f.size())); f.close(); }
+    else { if (f) f.close(); reply(550, "File unavailable"); }
   } else if (verb == "ABOR") {
     closeTransfer(false);
     reply(226, "Abort successful");
