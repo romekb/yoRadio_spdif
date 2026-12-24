@@ -493,7 +493,7 @@ void SDCardFTPServer::command(String line) {
       bool isExistingFile = existing && !existing.isDirectory();
       if (existing) existing.close();
       bool canCreate = parentOK && !ftpSpiffsDirExists(path) && !isExistingFile;
-      bool parentStored = parent == "/" || ftpSpiffsDirRecorded(parent) || ftpSpiffsSaveDir(parent, true);
+      bool parentStored = !canCreate || parent == "/" || ftpSpiffsDirRecorded(parent) || ftpSpiffsSaveDir(parent, true);
       bool created = canCreate && parentStored && ftpSpiffsSaveDir(path, true);
       reply(created ? 257 : 550, "Directory create");
     }
