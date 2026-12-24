@@ -278,8 +278,8 @@ void SDCardFTPServer::sendListEntry(File &entry) {
 void SDCardFTPServer::listStep() {
   if (!_data) { closeTransfer(false); return; }
   if (_virtualRootListing) {
-    _data.print("drwxr-xr-x 1 ftp ftp          0 Jan  1 00:00 SD_CARD\r\n");
-    _data.print("drwxr-xr-x 1 ftp ftp          0 Jan  1 00:00 SPIFFS\r\n");
+    _data.print("drwxr-xr-x 1 ftp ftp          0 Jan  1 00:00 [ SD_CARD ]\r\n");
+    _data.print("drwxr-xr-x 1 ftp ftp          0 Jan  1 00:00 [ SPIFFS ]\r\n");
     closeTransfer(true);
     return;
   }
