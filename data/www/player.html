@@ -188,6 +188,8 @@
   </div><!--pleditor-->
 </div><!--pleditorwrap-->
 <style>
+/* Hide the search control in SD mode, regardless of button display styles. */
+#searchradio.hidden, #searchradiosvg.hidden { display: none !important; }
 /* Custom filter (player) */
 #customfilter { width: 100%; margin: 15px 0 90px 0; position: relative; } /* Zwiększono z 23px na 50px */
 #custominput { width: 100%; height: 40px; padding: 8px; border: 2px solid var(--accent-color); border-radius: 5px; background: var(--main-bg-color); color: var(--main-text-color); line-height: normal; box-sizing: border-box; cursor: pointer; }
