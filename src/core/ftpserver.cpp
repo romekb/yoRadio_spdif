@@ -11,6 +11,7 @@
 SDCardFTPServer ftpServer;
 
 void SDCardFTPServer::begin() {
+  if (!config.store.ftpServer) return;
   // The FTP control service is independent of SD availability. The card is
   // mounted lazily when a client opens a control session.
   if (_started || WiFi.status() != WL_CONNECTED) return;
@@ -322,7 +323,38 @@ void SDCardFTPServer::command(String line) {
   } else reply(502, "Command not implemented");
 }
 
+void SDCardFTPServer::resumePlaybackStep() {
+  // Retry playback resume even after FTP has been disabled at runtime.
+  if (_resumeAfterFTP && _resumeStation == 0) {
+    _resumeAfterFTP = false;
+    Serial.println("##[FTP]# Cannot resume playback: saved station is 0");
+  }
+  if (_resumeAfterFTP && (!_client || !_client.connected()) && _resumeStation > 0) {
+    if (player.status() == PLAYING) {
+      _resumeAfterFTP = false;
+      _resumeCommandSent = false;
+      Serial.println("##[FTP]# Playback resumed");
+    } else if (!_resumeCommandSent || millis() - _resumeCommandAt >= 2500) {
+      if (_resumeAttempts < 3) {
+        player.sendCommand({PR_PLAY, (int)_resumeStation});
+        _resumeCommandSent = true;
+        _resumeCommandAt = millis();
+        ++_resumeAttempts;
+        Serial.printf("##[FTP]# Resume request %u for station %u\n", _resumeAttempts, _resumeStation);
+      } else {
+        _resumeAfterFTP = false;
+        Serial.println("##[FTP]# Playback resume failed after 3 attempts");
+      }
+    }
+  }
+}
+
 void SDCardFTPServer::loop() {
+  if (!config.store.ftpServer) {
+    if (_started) stop();
+    if (WiFi.status() == WL_CONNECTED) resumePlaybackStep();
+    return;
+  }
   if (!_started) {
     begin();
     return;
@@ -407,30 +439,7 @@ void SDCardFTPServer::loop() {
   transferStep();
 
   // yoRadio reads the SD playlist from PLAYLIST_SD_PATH / INDEX_SD_PATH.
-  // Retry the resume request if the player command queue did not accept it
-  // or playback did not start. Keep the original station until PLAYING.
-  if (_resumeAfterFTP && _resumeStation == 0) {
-    _resumeAfterFTP = false;
-    Serial.println("##[FTP]# Cannot resume playback: saved station is 0");
-  }
-  if (_resumeAfterFTP && (!_client || !_client.connected()) && _resumeStation > 0) {
-    if (player.status() == PLAYING) {
-      _resumeAfterFTP = false;
-      _resumeCommandSent = false;
-      Serial.println("##[FTP]# Playback resumed");
-    } else if (!_resumeCommandSent || millis() - _resumeCommandAt >= 2500) {
-      if (_resumeAttempts < 3) {
-        player.sendCommand({PR_PLAY, (int)_resumeStation});
-        _resumeCommandSent = true;
-        _resumeCommandAt = millis();
-        ++_resumeAttempts;
-        Serial.printf("##[FTP]# Resume request %u for station %u\n", _resumeAttempts, _resumeStation);
-      } else {
-        _resumeAfterFTP = false;
-        Serial.println("##[FTP]# Playback resume failed after 3 attempts");
-      }
-    }
-  }
+  resumePlaybackStep();
 
   // Debounce playlist rebuilding: wait until file operations have been idle
   // for FTP_INDEX_IDLE_MS, so uploading a directory triggers one scan.
