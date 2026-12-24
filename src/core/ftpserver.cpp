@@ -604,7 +604,7 @@ void SDCardFTPServer::loop() {
         player.sendCommand({PR_STOP, 0});
         Serial.println("##[FTP]# Playback paused for FTP transfer");
       }
-      reply(220, "yoRadio SD FTP ready");
+      reply(220, (config.store._reserved & FTP_SPIFFS_FLAG) ? "yoRadio FTP ready" : "yoRadio SD FTP ready");
     }
   }
 
