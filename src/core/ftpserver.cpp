@@ -199,8 +199,10 @@ void SDCardFTPServer::closeTransfer(bool success) {
   if (_directory) _directory.close();
   if (_data) _data.stop();
   _transfer = IDLE;
+  _transferFS = nullptr;
+  _virtualRootListing = false;
   _pasv = false;
-  if (completedUpload) {
+  if (completedUpload && _transferFS == &sdman) {
     _indexDirty = true;
 //    _indexChangeAt = millis();
   }
@@ -222,25 +224,58 @@ void SDCardFTPServer::acceptData() {
 
 void SDCardFTPServer::startTransfer(Transfer transfer, const String &path, bool append) {
   if (!_loggedIn) { reply(530, "Please login"); return; }
-  if (!sdman.ready) { reply(550, "No media"); return; }
   if (!_pasv) { reply(425, "Use PASV first"); return; }
-  _pendingPath = normalizePath(path);
+  FS* fs = nullptr;
+  String localPath;
+  bool virtualRoot = false;
+  if (!resolvePath(path, fs, localPath, virtualRoot)) { reply(550, "Invalid path"); return; }
+  if (!virtualRoot && fs == &sdman && !sdman.ready) { reply(550, "No media"); return; }
+  if (virtualRoot && transfer != LISTING) { reply(550, "Invalid path"); return; }
+
+  _pendingPath = localPath;
+  _transferFS = fs;
+  _virtualRootListing = virtualRoot;
+  _spiffsListPath = localPath;
+  _spiffsSeen = "|";
   _transfer = transfer;
   reply(150, "Opening data connection");
   acceptData();
+
   if (transfer == LISTING) {
     config.setTitle("[ F T P ]");
-    _directory = sdman.open(_pendingPath);
-    if (!_directory || !_directory.isDirectory()) { closeTransfer(false); reply(550, "Not a directory"); }
+    if (virtualRoot) return;
+    if (fs == &SPIFFS) {
+      if (!ftpSpiffsDirExists(localPath)) { closeTransfer(false); reply(550, "Not a directory"); return; }
+      File meta = SPIFFS.open(FTP_SPIFFS_DIRS, FILE_READ);
+      if (meta) {
+        while (meta.available()) {
+          String item = meta.readStringUntil('\n');
+          item.trim();
+          if (!item.length() || item == localPath) continue;
+          int slash = item.lastIndexOf('/');
+          String parent = slash > 0 ? item.substring(0, slash) : "/";
+          if (parent != localPath) continue;
+          String name = item.substring(slash + 1);
+          if (!name.length()) continue;
+          _spiffsSeen += name + "|";
+          _data.printf("drwxr-xr-x 1 ftp ftp %10u Jan  1 00:00 %s\r\n", 0U, name.c_str());
+        }
+        meta.close();
+      }
+      _directory = SPIFFS.open(localPath, FILE_READ);
+      if (_directory && !_directory.isDirectory()) { closeTransfer(false); reply(550, "Not a directory"); }
+    } else {
+      _directory = fs->open(localPath, FILE_READ);
+      if (!_directory || !_directory.isDirectory()) { closeTransfer(false); reply(550, "Not a directory"); }
+    }
   } else if (transfer == DOWNLOADING) {
-    _file = sdman.open(_pendingPath, FILE_READ);
+    _file = fs->open(localPath, FILE_READ);
     if (!_file || _file.isDirectory()) { closeTransfer(false); reply(550, "File unavailable"); }
   } else if (transfer == UPLOADING) {
-    _file = sdman.open(_pendingPath, append ? FILE_APPEND : FILE_WRITE);
+    _file = fs->open(localPath, append ? FILE_APPEND : FILE_WRITE);
     if (!_file || _file.isDirectory()) { closeTransfer(false); reply(550, "Cannot create file"); }
   }
 }
-
 void SDCardFTPServer::sendListEntry(File &entry) {
   if (!_data || !entry) return;
   String name = entry.name();
