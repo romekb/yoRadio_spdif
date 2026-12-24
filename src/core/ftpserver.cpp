@@ -492,16 +492,22 @@ void SDCardFTPServer::command(String line) {
   } else if (verb == "DELE") {
     FS* fs = nullptr; String path; bool root = false;
     if (!resolvePath(arg, fs, path, root) || root || (fs == &sdman && !sdman.ready)) { reply(550, "File delete"); return; }
-    File target = fs->open(path, FILE_READ);
-    bool isFile = target && !target.isDirectory();
-    if (target) target.close();
-    bool removed = isFile && fs->remove(path);
-    if (removed && fs == &sdman) { _indexDirty = true; _indexChangeAt = millis(); }
+    bool removed = false;
+    if (fs == &sdman) {
+      removed = sdman.remove(path);
+      if (removed) { _indexDirty = true; _indexChangeAt = millis(); }
+    } else {
+      File target = fs->open(path, FILE_READ);
+      bool isFile = target && !target.isDirectory();
+      if (target) target.close();
+      removed = isFile && fs->remove(path);
+    }
     reply(removed ? 250 : 550, "File delete");
   } else if (verb == "RNFR") {
     FS* fs = nullptr; String path; bool root = false;
     bool valid = resolvePath(arg, fs, path, root) && !root && !(fs == &sdman && !sdman.ready);
-    if (valid) {
+    if (valid && fs == &sdman) valid = sdman.exists(path);
+    else if (valid) {
       File target = fs->open(path, FILE_READ);
       valid = target && !target.isDirectory();
       if (target) target.close();
@@ -521,7 +527,7 @@ void SDCardFTPServer::command(String line) {
     FS* fs = nullptr; String path; bool root = false;
     if (!resolvePath(arg, fs, path, root) || root || (fs == &sdman && !sdman.ready)) { reply(550, "File unavailable"); return; }
     File f = fs->open(path, FILE_READ);
-    if (f && !f.isDirectory()) { reply(213, String((unsigned long)f.size())); f.close(); }
+    if (f && (fs == &sdman || !f.isDirectory())) { reply(213, String((unsigned long)f.size())); f.close(); }
     else { if (f) f.close(); reply(550, "File unavailable"); }
   } else if (verb == "ABOR") {
     closeTransfer(false);
