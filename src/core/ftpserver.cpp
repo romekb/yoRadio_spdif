@@ -64,6 +64,17 @@ static bool ftpSpiffsDirExists(const String &path) {
   return result;
 }
 
+static bool ftpSpiffsRememberParents(String path) {
+  int slash = path.lastIndexOf('/');
+  while (slash > 0) {
+    String parent = path.substring(0, slash);
+    if (!ftpSpiffsDirRecorded(parent) && !ftpSpiffsSaveDir(parent, true)) return false;
+    path = parent;
+    slash = path.lastIndexOf('/');
+  }
+  return true;
+}
+
 static bool ftpSpiffsDirEmpty(const String &path) {
   File dir = SPIFFS.open(path, FILE_READ);
   if (dir && dir.isDirectory()) {
@@ -481,7 +492,9 @@ void SDCardFTPServer::command(String line) {
       File existing = SPIFFS.open(path, FILE_READ);
       bool isExistingFile = existing && !existing.isDirectory();
       if (existing) existing.close();
-      bool created = parentOK && !ftpSpiffsDirExists(path) && !isExistingFile && ftpSpiffsSaveDir(path, true);
+      bool canCreate = parentOK && !ftpSpiffsDirExists(path) && !isExistingFile;
+      if (canCreate && parent != "/" && !ftpSpiffsDirRecorded(parent)) ftpSpiffsSaveDir(parent, true);
+      bool created = canCreate && ftpSpiffsSaveDir(path, true);
       reply(created ? 257 : 550, "Directory create");
     }
   } else if (verb == "RMD" || verb == "XRMD") {
@@ -500,7 +513,7 @@ void SDCardFTPServer::command(String line) {
       File target = fs->open(path, FILE_READ);
       bool isFile = target && !target.isDirectory();
       if (target) target.close();
-      removed = isFile && fs->remove(path);
+      removed = isFile && ftpSpiffsRememberParents(path) && fs->remove(path);
     }
     reply(removed ? 250 : 550, "File delete");
   } else if (verb == "RNFR") {
@@ -518,8 +531,10 @@ void SDCardFTPServer::command(String line) {
     FS* fromFS = nullptr; FS* toFS = nullptr; String fromPath, toPath; bool fromRoot = false, toRoot = false;
     bool validFrom = _renameFrom.length() && resolvePath(_renameFrom, fromFS, fromPath, fromRoot);
     bool validTo = resolvePath(arg, toFS, toPath, toRoot);
-    bool renamed = validFrom && validTo && !fromRoot && !toRoot && fromFS == toFS &&
-                   !(fromFS == &sdman && !sdman.ready) && fromFS->rename(fromPath, toPath);
+    bool canRename = validFrom && validTo && !fromRoot && !toRoot && fromFS == toFS &&
+                     !(fromFS == &sdman && !sdman.ready);
+    if (canRename && fromFS == &SPIFFS) canRename = ftpSpiffsRememberParents(fromPath);
+    bool renamed = canRename && fromFS->rename(fromPath, toPath);
     if (renamed && fromFS == &sdman) { _indexDirty = true; _indexChangeAt = millis(); }
     reply(renamed ? 250 : 550, "Rename");
     _renameFrom = "";
