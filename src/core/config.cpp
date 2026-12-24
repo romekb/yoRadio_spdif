@@ -726,6 +726,7 @@ void Config::setDefaults() {
   strlcpy(store.weatherlat,"55.7512", 10);
   strlcpy(store.weatherlon,"37.6184", 10);
   strlcpy(store.weatherkey,"", WEATHERKEY_LENGTH);
+  // FTP with SPIFFS is disabled by default; its flag shares the reserved bits.
   store._reserved = 0;
   store.lastSdStation = 0;
   store.sdsnuffle = false;
