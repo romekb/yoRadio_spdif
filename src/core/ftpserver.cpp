@@ -159,6 +159,7 @@ bool SDCardFTPServer::resolvePath(const String &input, FS* &fs, String &localPat
     fs = &SPIFFS;
     localPath = path.substring(7);
     if (!localPath.length()) localPath = "/";
+    if (localPath == FTP_SPIFFS_DIRS || localPath == FTP_SPIFFS_DIRS_TMP) return false;
     return true;
   }
   return false;
@@ -476,7 +477,6 @@ void SDCardFTPServer::command(String line) {
       if (!parent.length()) parent = "/";
       bool parentOK = ftpSpiffsDirExists(parent);
       File existing = SPIFFS.open(path, FILE_READ);
-      bool isExistingDir = existing && existing.isDirectory();
       bool isExistingFile = existing && !existing.isDirectory();
       if (existing) existing.close();
       bool created = parentOK && !ftpSpiffsDirExists(path) && !isExistingFile && ftpSpiffsSaveDir(path, true);
