@@ -80,6 +80,7 @@ struct theme_t {
   uint16_t playlist[5];
 };
 #define SD_PLAYLIST_DIRTY_FLAG 0x0001
+#define FTP_SPIFFS_FLAG         0x0002
 
 struct config_t
 {
