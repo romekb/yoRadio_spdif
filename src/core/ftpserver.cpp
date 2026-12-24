@@ -217,6 +217,8 @@ void SDCardFTPServer::closeTransfer(bool success) {
   _transferFS = nullptr;
   _virtualRootListing = false;
   _spiffsMetaSent = false;
+  _showVirtualParent = false;
+  _virtualParentSent = false;
   _pasv = false;
   if (completedSdUpload) {
     _indexDirty = true;
@@ -254,6 +256,8 @@ void SDCardFTPServer::startTransfer(Transfer transfer, const String &path, bool 
   _spiffsListPath = localPath;
   _spiffsSeen = "|";
   _spiffsMetaSent = false;
+  _showVirtualParent = (config.store._reserved & FTP_SPIFFS_FLAG) && !virtualRoot && localPath == "/";
+  _virtualParentSent = false;
   _transfer = transfer;
   reply(150, "Opening data connection");
   acceptData();
@@ -288,6 +292,10 @@ void SDCardFTPServer::sendListEntry(File &entry) {
 
 void SDCardFTPServer::listStep() {
   if (!_data) { closeTransfer(false); return; }
+  if (_showVirtualParent && !_virtualParentSent) {
+    _data.print("drwxr-xr-x 1 ftp ftp          0 Jan  1 00:00 ..\\r\\n");
+    _virtualParentSent = true;
+  }
   if (_virtualRootListing) {
     _data.print("drwxr-xr-x 1 ftp ftp          0 Jan  1 00:00 [ SD_CARD ]\r\n");
     _data.print("drwxr-xr-x 1 ftp ftp          0 Jan  1 00:00 [ SPIFFS ]\r\n");
