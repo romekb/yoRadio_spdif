@@ -37,6 +37,7 @@ class SDCardFTPServer {
   File _file, _directory;
   FS* _transferFS = nullptr;
   bool _virtualRootListing = false;
+  bool _spiffsMetaSent = false;
   String _spiffsListPath, _spiffsSeen;
   Transfer _transfer = IDLE;
   String _cwd = "/";
