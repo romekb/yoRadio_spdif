@@ -10,6 +10,82 @@
 
 SDCardFTPServer ftpServer;
 
+static const char* FTP_SPIFFS_DIRS = "/.__ftpdirs";
+static const char* FTP_SPIFFS_DIRS_TMP = "/.__ftpdirs.tmp";
+
+static bool ftpSpiffsDirRecorded(const String &path) {
+  if (path == "/") return true;
+  File meta = SPIFFS.open(FTP_SPIFFS_DIRS, FILE_READ);
+  if (!meta) return false;
+  bool found = false;
+  while (meta.available()) {
+    String item = meta.readStringUntil('\n');
+    item.trim();
+    if (item == path) { found = true; break; }
+  }
+  meta.close();
+  return found;
+}
+
+static bool ftpSpiffsSaveDir(const String &path, bool add) {
+  String contents;
+  File meta = SPIFFS.open(FTP_SPIFFS_DIRS, FILE_READ);
+  if (meta) {
+    while (meta.available()) {
+      String item = meta.readStringUntil('\n');
+      item.trim();
+      if (item.length() && item != path) contents += item + "\n";
+    }
+    meta.close();
+  }
+  if (add) contents += path + "\n";
+  SPIFFS.remove(FTP_SPIFFS_DIRS_TMP);
+  File tmp = SPIFFS.open(FTP_SPIFFS_DIRS_TMP, FILE_WRITE);
+  if (!tmp) return false;
+  if (contents.length() && tmp.print(contents) != contents.length()) {
+    tmp.close();
+    SPIFFS.remove(FTP_SPIFFS_DIRS_TMP);
+    return false;
+  }
+  tmp.close();
+  SPIFFS.remove(FTP_SPIFFS_DIRS);
+  if (!SPIFFS.rename(FTP_SPIFFS_DIRS_TMP, FTP_SPIFFS_DIRS)) {
+    SPIFFS.remove(FTP_SPIFFS_DIRS_TMP);
+    return false;
+  }
+  return true;
+}
+
+static bool ftpSpiffsDirExists(const String &path) {
+  if (path == "/" || ftpSpiffsDirRecorded(path)) return true;
+  File dir = SPIFFS.open(path, FILE_READ);
+  bool result = dir && dir.isDirectory();
+  if (dir) dir.close();
+  return result;
+}
+
+static bool ftpSpiffsDirEmpty(const String &path) {
+  File dir = SPIFFS.open(path, FILE_READ);
+  if (dir && dir.isDirectory()) {
+    String name = dir.getNextFileName();
+    dir.close();
+    if (name.length()) return false;
+  } else if (dir) dir.close();
+  File meta = SPIFFS.open(FTP_SPIFFS_DIRS, FILE_READ);
+  if (!meta) return true;
+  bool empty = true;
+  while (meta.available()) {
+    String item = meta.readStringUntil('\n');
+    item.trim();
+    if (!item.length() || item == path) continue;
+    int slash = item.lastIndexOf('/');
+    String parent = slash > 0 ? item.substring(0, slash) : "/";
+    if (parent == path) { empty = false; break; }
+  }
+  meta.close();
+  return empty;
+}
+
 void SDCardFTPServer::begin() {
   if (!config.store.ftpServer) return;
   // The FTP control service is independent of SD availability. The card is
