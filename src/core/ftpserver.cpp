@@ -192,6 +192,7 @@ String SDCardFTPServer::normalizePath(const String &input) {
 void SDCardFTPServer::closeTransfer(bool success) {
   const bool wasUpload = _transfer == UPLOADING;
   const bool completedUpload = success && wasUpload;
+  const bool completedSdUpload = completedUpload && _transferFS == &sdman;
   if (_file) {
     if (_transfer == UPLOADING) _file.flush();
     _file.close();
@@ -201,8 +202,9 @@ void SDCardFTPServer::closeTransfer(bool success) {
   _transfer = IDLE;
   _transferFS = nullptr;
   _virtualRootListing = false;
+  _spiffsMetaSent = false;
   _pasv = false;
-  if (completedUpload && _transferFS == &sdman) {
+  if (completedSdUpload) {
     _indexDirty = true;
 //    _indexChangeAt = millis();
   }
@@ -237,6 +239,7 @@ void SDCardFTPServer::startTransfer(Transfer transfer, const String &path, bool 
   _virtualRootListing = virtualRoot;
   _spiffsListPath = localPath;
   _spiffsSeen = "|";
+  _spiffsMetaSent = false;
   _transfer = transfer;
   reply(150, "Opening data connection");
   acceptData();
@@ -246,22 +249,6 @@ void SDCardFTPServer::startTransfer(Transfer transfer, const String &path, bool 
     if (virtualRoot) return;
     if (fs == &SPIFFS) {
       if (!ftpSpiffsDirExists(localPath)) { closeTransfer(false); reply(550, "Not a directory"); return; }
-      File meta = SPIFFS.open(FTP_SPIFFS_DIRS, FILE_READ);
-      if (meta) {
-        while (meta.available()) {
-          String item = meta.readStringUntil('\n');
-          item.trim();
-          if (!item.length() || item == localPath) continue;
-          int slash = item.lastIndexOf('/');
-          String parent = slash > 0 ? item.substring(0, slash) : "/";
-          if (parent != localPath) continue;
-          String name = item.substring(slash + 1);
-          if (!name.length()) continue;
-          _spiffsSeen += name + "|";
-          _data.printf("drwxr-xr-x 1 ftp ftp %10u Jan  1 00:00 %s\r\n", 0U, name.c_str());
-        }
-        meta.close();
-      }
       _directory = SPIFFS.open(localPath, FILE_READ);
       if (_directory && !_directory.isDirectory()) { closeTransfer(false); reply(550, "Not a directory"); }
     } else {
@@ -292,6 +279,26 @@ void SDCardFTPServer::listStep() {
     _data.print("drwxr-xr-x 1 ftp ftp          0 Jan  1 00:00 SPIFFS\r\n");
     closeTransfer(true);
     return;
+  }
+  // Send emulated empty directories once the passive data socket is ready.
+  if (_transferFS == &SPIFFS && !_spiffsMetaSent) {
+    File meta = SPIFFS.open(FTP_SPIFFS_DIRS, FILE_READ);
+    if (meta) {
+      while (meta.available()) {
+        String item = meta.readStringUntil('\n');
+        item.trim();
+        if (!item.length() || item == _spiffsListPath) continue;
+        int slash = item.lastIndexOf('/');
+        String parent = slash > 0 ? item.substring(0, slash) : "/";
+        if (parent != _spiffsListPath) continue;
+        String child = item.substring(slash + 1);
+        if (!child.length()) continue;
+        _spiffsSeen += child + "|";
+        _data.printf("drwxr-xr-x 1 ftp ftp %10u Jan  1 00:00 %s\r\n", 0U, child.c_str());
+      }
+      meta.close();
+    }
+    _spiffsMetaSent = true;
   }
   // An empty SPIFFS directory may exist only in the FTP metadata.
   if (!_directory) { closeTransfer(true); return; }
