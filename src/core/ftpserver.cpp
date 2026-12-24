@@ -135,6 +135,35 @@ void SDCardFTPServer::reply(uint16_t code, const String &message) {
   }
 }
 
+bool SDCardFTPServer::resolvePath(const String &input, FS* &fs, String &localPath, bool &virtualRoot) {
+  String path = normalizePath(input);
+  virtualRoot = false;
+  if (!(config.store._reserved & FTP_SPIFFS_FLAG)) {
+    fs = &sdman;
+    localPath = path;
+    return true;
+  }
+  if (path == "/") {
+    fs = nullptr;
+    localPath = "/";
+    virtualRoot = true;
+    return true;
+  }
+  if (path == "/SD_CARD" || path.startsWith("/SD_CARD/")) {
+    fs = &sdman;
+    localPath = path.substring(8);
+    if (!localPath.length()) localPath = "/";
+    return true;
+  }
+  if (path == "/SPIFFS" || path.startsWith("/SPIFFS/")) {
+    fs = &SPIFFS;
+    localPath = path.substring(7);
+    if (!localPath.length()) localPath = "/";
+    return true;
+  }
+  return false;
+}
+
 String SDCardFTPServer::normalizePath(const String &input) {
   String path = input;
   path.trim();
