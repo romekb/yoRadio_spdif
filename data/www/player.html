@@ -192,7 +192,8 @@
 #searchradio.hidden, #searchradiosvg.hidden { display: none !important; }
 /* SD mode: the mode switch to WEB is visible. */
 body:has(#modesd:not(.hidden)) #searchradiosvg { display: none !important; }
-/* REC is available only in WEB mode; this icon is shown only in DLNA mode. */
+/* REC is available only in WEB mode; hide it in SD and DLNA modes. */
+body:has(#modesd:not(.hidden)) #recbutton,
 body:has(#dlnaseeksvg:not(.hidden)) #recbutton { display: none !important; }
 /* Custom filter (player) */
 #customfilter { width: 100%; margin: 15px 0 90px 0; position: relative; } /* Zwiększono z 23px na 50px */
