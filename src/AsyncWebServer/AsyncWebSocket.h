@@ -168,6 +168,7 @@ class AsyncWebSocketClient {
     uint8_t _pstate;
     AwsFrameInfo _pinfo;
     uint8_t _pheader[14];
+    uint8_t _pcontrol[126];
     uint8_t _pheaderLen;
     uint8_t _pheaderNeeded;
     bool _pheaderReady;
