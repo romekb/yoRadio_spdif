@@ -366,6 +366,7 @@ static void dlnaWorkerTask(void*) {
       if(s_dlnaStopping) break;
       continue;
     }
+    if(s_dlnaStopping) break;
 #ifdef DLNA_DEBUG
     if(job.type == DLNA_JOB_RESTORE)
       Serial.printf("[DLNA][RESTORE] worker dequeued; autoPlay=%u\n", job.autoPlay ? 1U : 0U);
