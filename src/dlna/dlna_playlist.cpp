@@ -108,14 +108,14 @@ bool dlnaSelectServer(uint8_t index) {
   xSemaphoreGive(s_pageMutex);
   if (oldPage) s_client.freeBrowsePage(oldPage);
   if (!valid) {
-    Serial.printf("[DLNA][SELECT] invalid server index=%u count=%u serversAllocated=%u\\n",
+    Serial.printf("[DLNA][SELECT] invalid server index=%u count=%u serversAllocated=%u\n",
                   (unsigned)index, (unsigned)s_serverCount, s_servers ? 1U : 0U);
     xSemaphoreGive(s_browseMutex);
     return false;
   }
 
 #ifdef DLNA_DEBUG
-  Serial.printf("[DLNA][SELECT] resolving server index=%u location='%s' usn='%s'\\n",
+  Serial.printf("[DLNA][SELECT] resolving server index=%u location='%s' usn='%s'\n",
                 (unsigned)index, server.location, server.usn);
 #endif
   // Description HTTP request must not hold the playlist/cache mutex.
@@ -144,7 +144,7 @@ bool dlnaSelectServer(uint8_t index) {
   xSemaphoreGive(s_pageMutex);
 
 #ifdef DLNA_DEBUG
-  Serial.printf("[DLNA][SELECT] server selected; controlURL='%s'\\n", controlUrl.c_str());
+  Serial.printf("[DLNA][SELECT] server selected; controlURL='%s'\n", controlUrl.c_str());
 #endif
   xSemaphoreGive(s_browseMutex);
   return true;
