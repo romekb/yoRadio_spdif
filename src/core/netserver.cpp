@@ -589,7 +589,7 @@ void handleNotFound(AsyncWebServerRequest * request) {
       return request->requestAuthentication();
     }
 #endif
-  if(request->url()=="/emergency") { request->send_P(200, "text/html", emergency_form); return; }
+  if(request->url()=="/emergency") { request->send(200, "text/html", emergency_form); return; }
   if(request->method() == HTTP_POST && request->url()=="/webboard" && config.emptyFS) { request->redirect("/"); ESP.restart(); return; }
   if (request->method() == HTTP_GET) {
     DBGVB("[%s] client ip=%s request of %s", __func__, config.ipToStr(request->client()->remoteIP()), request->url().c_str());
@@ -675,13 +675,13 @@ void handleNotFound(AsyncWebServerRequest * request) {
   }
   if (strcmp(request->url().c_str(), "/settings.html") == 0 || strcmp(request->url().c_str(), "/update.html") == 0 || strcmp(request->url().c_str(), "/ir.html") == 0){
     //request->send_P(200, "text/html", index_html);
-    AsyncWebServerResponse *response = request->beginResponse_P(200, "text/html", index_html);
+    AsyncWebServerResponse *response = request->beginResponse(200, "text/html", index_html);
     response->addHeader("Cache-Control","max-age=31536000");
     request->send(response);
     return;
   }
   if (request->method() == HTTP_GET && request->url() == "/webboard") {
-    request->send_P(200, "text/html", emptyfs_html);
+    request->send(200, "text/html", emptyfs_html);
     return;
   }
   Serial.print("Not Found: ");
@@ -691,7 +691,7 @@ void handleNotFound(AsyncWebServerRequest * request) {
 
 void handleIndex(AsyncWebServerRequest * request) {
   if(config.emptyFS){
-    if(request->url()=="/" && request->method() == HTTP_GET ) { request->send_P(200, "text/html", emptyfs_html); return; }
+    if(request->url()=="/" && request->method() == HTTP_GET ) { request->send(200, "text/html", emptyfs_html); return; }
     if(request->url()=="/" && request->method() == HTTP_POST) {
       if(request->arg("ssid")!="" && request->arg("pass")!=""){
         String wifiCredentials = request->arg("ssid") + "\t" + request->arg("pass");
@@ -716,7 +716,7 @@ void handleIndex(AsyncWebServerRequest * request) {
 #endif
   if (strcmp(request->url().c_str(), "/") == 0 && request->params() == 0) {
     if(network.status == CONNECTED) {
-      AsyncWebServerResponse *response = request->beginResponse_P(200, "text/html", index_html);
+      AsyncWebServerResponse *response = request->beginResponse(200, "text/html", index_html);
       response->addHeader("Cache-Control","max-age=31536000");
       request->send(response);
       //request->send_P(200, "text/html", index_html); 
