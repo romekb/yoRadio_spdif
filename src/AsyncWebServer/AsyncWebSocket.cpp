@@ -45,7 +45,9 @@ size_t webSocketSendFrameWindow(AsyncClient *client){
   return space - 8;
 }
 
-size_t webSocketSendFrame(AsyncClient *client, bool final, uint8_t opcode, bool mask, uint8_t *data, size_t len){
+size_t webSocketSendFrame(AsyncClient *client, bool final, uint8_t opcode, bool mask, uint8_t *data, size_t len, bool *queued = NULL){
+  if(queued != NULL)
+    *queued = false;
   if(!client->canSend())
     return 0;
   size_t space = client->space();
@@ -106,6 +108,8 @@ size_t webSocketSendFrame(AsyncClient *client, bool final, uint8_t opcode, bool 
       return 0;
     }
   }
+  if(queued != NULL)
+    *queued = true;
   if(!client->send()){
     // The complete WebSocket frame is already queued by client->add().
     // _tcp_output() may fail temporarily without discarding queued TCP data.
@@ -243,12 +247,14 @@ class AsyncWebSocketControl {
     size_t _len;
     bool _mask;
     bool _finished;
+    size_t _acked;
   public:
     AsyncWebSocketControl(uint8_t opcode, uint8_t *data=NULL, size_t len=0, bool mask=false)
       :_opcode(opcode)
       ,_len(len)
       ,_mask(len && mask)
       ,_finished(false)
+      ,_acked(0)
   {
       if(data == NULL)
         _len = 0;
@@ -267,10 +273,19 @@ class AsyncWebSocketControl {
     }
     virtual bool finished() const { return _finished; }
     uint8_t opcode(){ return _opcode; }
-    uint8_t len(){ return _len + 2; }
+    size_t len(){ return _len + 2; }
+    bool ack(size_t &len){
+      size_t remaining = this->len() - _acked;
+      size_t acknowledged = (len < remaining) ? len : remaining;
+      _acked += acknowledged;
+      len -= acknowledged;
+      return _acked == this->len();
+    }
     size_t send(AsyncClient *client){
-      _finished = true;
-      return webSocketSendFrame(client, true, _opcode & 0x0F, _mask, _data, _len);
+      bool queued = false;
+      size_t sent = webSocketSendFrame(client, true, _opcode & 0x0F, _mask, _data, _len, &queued);
+      _finished = queued;
+      return sent;
     }
 };
 
@@ -501,15 +516,18 @@ void AsyncWebSocketClient::_onAck(size_t len, uint32_t time){
   _lastMessageTime = millis();
   if(!_controlQueue.isEmpty()){
     auto head = _controlQueue.front();
-    if(head->finished()){
-      len -= head->len();
-      if(_status == WS_DISCONNECTING && head->opcode() == WS_DISCONNECT){
-        _controlQueue.remove(head);
+    if(head->finished() && head->ack(len)){
+      bool disconnect = (_status == WS_DISCONNECTING && head->opcode() == WS_DISCONNECT);
+      _controlQueue.remove(head);
+      if(disconnect){
         _status = WS_DISCONNECTED;
-        _client->close(true);
+        if(_client)
+          _client->close(true);
         return;
       }
-      _controlQueue.remove(head);
+    } else {
+      _server->_cleanBuffers();
+      return;
     }
   }
   if(len && !_messageQueue.isEmpty()){
@@ -531,7 +549,7 @@ void AsyncWebSocketClient::_runQueue(){
   while(!_messageQueue.isEmpty() && _messageQueue.front()->finished())
     _messageQueue.remove(_messageQueue.front());
 
-  if(!_controlQueue.isEmpty() && (_messageQueue.isEmpty() || _messageQueue.front()->betweenFrames()) && webSocketSendFrameWindow(_client) > (size_t)(_controlQueue.front()->len() - 1)){
+  if(!_controlQueue.isEmpty() && !_controlQueue.front()->finished() && (_messageQueue.isEmpty() || _messageQueue.front()->betweenFrames()) && webSocketSendFrameWindow(_client) > (_controlQueue.front()->len() - 1)){
     _controlQueue.front()->send(_client);
   } else if(!_messageQueue.isEmpty() && _messageQueue.front()->betweenFrames() && webSocketSendFrameWindow(_client)){
     _messageQueue.front()->send(_client);
