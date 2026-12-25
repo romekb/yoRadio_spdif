@@ -45,7 +45,9 @@ size_t webSocketSendFrameWindow(AsyncClient *client){
   return space - 8;
 }
 
-size_t webSocketSendFrame(AsyncClient *client, bool final, uint8_t opcode, bool mask, uint8_t *data, size_t len){
+size_t webSocketSendFrame(AsyncClient *client, bool final, uint8_t opcode, bool mask, uint8_t *data, size_t len, bool *queued = NULL){
+  if(queued != NULL)
+    *queued = false;
   if(!client->canSend())
     return 0;
   size_t space = client->space();
@@ -106,6 +108,8 @@ size_t webSocketSendFrame(AsyncClient *client, bool final, uint8_t opcode, bool 
       return 0;
     }
   }
+  if(queued != NULL)
+    *queued = true;
   if(!client->send()){
     // The complete WebSocket frame is already queued by client->add().
     // _tcp_output() may fail temporarily without discarding queued TCP data.
@@ -243,12 +247,14 @@ class AsyncWebSocketControl {
     size_t _len;
     bool _mask;
     bool _finished;
+    size_t _acked;
   public:
     AsyncWebSocketControl(uint8_t opcode, uint8_t *data=NULL, size_t len=0, bool mask=false)
       :_opcode(opcode)
       ,_len(len)
       ,_mask(len && mask)
       ,_finished(false)
+      ,_acked(0)
   {
       if(data == NULL)
         _len = 0;
@@ -267,10 +273,19 @@ class AsyncWebSocketControl {
     }
     virtual bool finished() const { return _finished; }
     uint8_t opcode(){ return _opcode; }
-    uint8_t len(){ return _len + 2; }
+    size_t len(){ return _len + 2; }
+    bool ack(size_t &len){
+      size_t remaining = this->len() - _acked;
+      size_t acknowledged = (len < remaining) ? len : remaining;
+      _acked += acknowledged;
+      len -= acknowledged;
+      return _acked == this->len();
+    }
     size_t send(AsyncClient *client){
-      _finished = true;
-      return webSocketSendFrame(client, true, _opcode & 0x0F, _mask, _data, _len);
+      bool queued = false;
+      size_t sent = webSocketSendFrame(client, true, _opcode & 0x0F, _mask, _data, _len, &queued);
+      _finished = queued;
+      return sent;
     }
 };
 
@@ -477,6 +492,9 @@ AsyncWebSocketClient::AsyncWebSocketClient(AsyncWebServerRequest *request, Async
   _clientId = _server->_getNextId();
   _status = WS_CONNECTED;
   _pstate = 0;
+  _pheaderLen = 0;
+  _pheaderNeeded = 2;
+  _pheaderReady = false;
   _lastMessageTime = millis();
   _keepAlivePeriod = 0;
   _client->setRxTimeout(0);
@@ -501,15 +519,18 @@ void AsyncWebSocketClient::_onAck(size_t len, uint32_t time){
   _lastMessageTime = millis();
   if(!_controlQueue.isEmpty()){
     auto head = _controlQueue.front();
-    if(head->finished()){
-      len -= head->len();
-      if(_status == WS_DISCONNECTING && head->opcode() == WS_DISCONNECT){
-        _controlQueue.remove(head);
+    if(head->finished() && head->ack(len)){
+      bool disconnect = (_status == WS_DISCONNECTING && head->opcode() == WS_DISCONNECT);
+      _controlQueue.remove(head);
+      if(disconnect){
         _status = WS_DISCONNECTED;
-        _client->close(true);
+        if(_client)
+          _client->close(true);
         return;
       }
-      _controlQueue.remove(head);
+    } else {
+      _server->_cleanBuffers();
+      return;
     }
   }
   if(len && !_messageQueue.isEmpty()){
@@ -531,9 +552,9 @@ void AsyncWebSocketClient::_runQueue(){
   while(!_messageQueue.isEmpty() && _messageQueue.front()->finished())
     _messageQueue.remove(_messageQueue.front());
 
-  if(!_controlQueue.isEmpty() && (_messageQueue.isEmpty() || _messageQueue.front()->betweenFrames()) && webSocketSendFrameWindow(_client) > (size_t)(_controlQueue.front()->len() - 1)){
+  if(!_controlQueue.isEmpty() && !_controlQueue.front()->finished() && (_messageQueue.isEmpty() || _messageQueue.front()->betweenFrames()) && webSocketSendFrameWindow(_client) > (_controlQueue.front()->len() - 1)){
     _controlQueue.front()->send(_client);
-  } else if(!_messageQueue.isEmpty() && _messageQueue.front()->betweenFrames() && webSocketSendFrameWindow(_client)){
+  } else if(_controlQueue.isEmpty() && !_messageQueue.isEmpty() && _messageQueue.front()->betweenFrames() && webSocketSendFrameWindow(_client)){
     _messageQueue.front()->send(_client);
   }
 }
@@ -613,40 +634,92 @@ void AsyncWebSocketClient::_onDisconnect(){
 void AsyncWebSocketClient::_onData(void *pbuf, size_t plen){
   _lastMessageTime = millis();
   uint8_t *data = (uint8_t*)pbuf;
-  while(plen > 0){
-    if(!_pstate){
-      const uint8_t *fdata = data;
-      _pinfo.index = 0;
-      _pinfo.final = (fdata[0] & 0x80) != 0;
-      _pinfo.opcode = fdata[0] & 0x0F;
-      _pinfo.masked = (fdata[1] & 0x80) != 0;
-      _pinfo.len = fdata[1] & 0x7F;
-      data += 2;
-      plen -= 2;
-      if(_pinfo.len == 126){
-        _pinfo.len = fdata[3] | (uint16_t)(fdata[2]) << 8;
-        data += 2;
-        plen -= 2;
-      } else if(_pinfo.len == 127){
-        _pinfo.len = fdata[9] | (uint16_t)(fdata[8]) << 8 | (uint32_t)(fdata[7]) << 16 | (uint32_t)(fdata[6]) << 24 | (uint64_t)(fdata[5]) << 32 | (uint64_t)(fdata[4]) << 40 | (uint64_t)(fdata[3]) << 48 | (uint64_t)(fdata[2]) << 56;
-        data += 8;
-        plen -= 8;
+
+  while(plen > 0 || _pheaderReady){
+    if(!_pstate && !_pheaderReady){
+      // A TCP callback may contain only part of a WebSocket header.
+      while(plen > 0 && _pheaderLen < _pheaderNeeded){
+        _pheader[_pheaderLen++] = *data++;
+        --plen;
+
+        if(_pheaderLen >= 2){
+          const uint8_t lengthCode = _pheader[1] & 0x7F;
+          const uint8_t baseHeaderLen = 2 + (lengthCode == 126 ? 2 : (lengthCode == 127 ? 8 : 0));
+          _pheaderNeeded = baseHeaderLen;
+          if(_pheaderLen >= baseHeaderLen && (_pheader[1] & 0x80))
+            _pheaderNeeded = baseHeaderLen + 4;
+        }
       }
 
-      if(_pinfo.masked){
-        memcpy(_pinfo.mask, data, 4);
-        data += 4;
-        plen -= 4;
+      if(_pheaderLen < _pheaderNeeded)
+        break;
+
+      const uint8_t lengthCode = _pheader[1] & 0x7F;
+      const uint8_t baseHeaderLen = 2 + (lengthCode == 126 ? 2 : (lengthCode == 127 ? 8 : 0));
+      _pinfo.index = 0;
+      _pinfo.final = (_pheader[0] & 0x80) != 0;
+      _pinfo.opcode = _pheader[0] & 0x0F;
+      _pinfo.masked = (_pheader[1] & 0x80) != 0;
+
+      if(lengthCode < 126){
+        _pinfo.len = lengthCode;
+      } else if(lengthCode == 126){
+        _pinfo.len = ((uint16_t)_pheader[2] << 8) | _pheader[3];
+      } else {
+        _pinfo.len = 0;
+        for(uint8_t i = 2; i < 10; ++i)
+          _pinfo.len = (_pinfo.len << 8) | _pheader[i];
+      }
+
+      if(_pinfo.masked)
+        memcpy(_pinfo.mask, _pheader + baseHeaderLen, 4);
+
+      _pheaderLen = 0;
+      _pheaderNeeded = 2;
+      _pheaderReady = true;
+
+      // The ESP32 is a 32-bit target; reject lengths that cannot be represented
+      // by size_t before doing any payload arithmetic.
+      if((_pheader[0] & 0x70) != 0 ||
+         (_pinfo.opcode != WS_CONTINUATION && _pinfo.opcode != WS_TEXT &&
+          _pinfo.opcode != WS_BINARY && _pinfo.opcode != WS_DISCONNECT &&
+          _pinfo.opcode != WS_PING && _pinfo.opcode != WS_PONG) ||
+         (_pinfo.opcode >= 8 && (!_pinfo.final || _pinfo.len > 125)) ||
+         (lengthCode == 127 && (_pheader[2] & 0x80)) ||
+         _pinfo.len > (uint64_t)(size_t)-1){
+        close(1002, "invalid frame header");
+        _pheaderReady = false;
+        break;
       }
     }
 
-    const size_t datalen = std::min((size_t)(_pinfo.len - _pinfo.index), plen);
-    const auto datalast = data[datalen];
+    const size_t remaining = (size_t)(_pinfo.len - _pinfo.index);
+    const size_t datalen = (remaining < plen) ? remaining : plen;
+    if(datalen == 0 && remaining > 0)
+      break;
+    uint8_t *frameData = (uint8_t*)malloc(datalen + 1);
+    if(frameData == NULL){
+      close(1011, "out of memory");
+      _pheaderReady = false;
+      break;
+    }
+
+    if(datalen)
+      memcpy(frameData, data, datalen);
+    frameData[datalen] = 0;
 
     if(_pinfo.masked){
-      for(size_t i=0;i<datalen;i++)
-        data[i] ^= _pinfo.mask[(_pinfo.index+i)%4];
+      for(size_t i = 0; i < datalen; ++i)
+        frameData[i] ^= _pinfo.mask[(_pinfo.index + i) % 4];
     }
+
+    const bool controlFrame = (_pinfo.opcode >= 8);
+    if(controlFrame && datalen)
+      memcpy(_pcontrol + _pinfo.index, frameData, datalen);
+    uint8_t *payloadData = controlFrame ? _pcontrol : frameData;
+    const size_t payloadLen = controlFrame ? (size_t)_pinfo.len : datalen;
+    if(controlFrame)
+      _pcontrol[payloadLen] = 0;
 
     if((datalen + _pinfo.index) < _pinfo.len){
       _pstate = 1;
@@ -655,47 +728,48 @@ void AsyncWebSocketClient::_onData(void *pbuf, size_t plen){
         if(_pinfo.opcode){
           _pinfo.message_opcode = _pinfo.opcode;
           _pinfo.num = 0;
-        } else _pinfo.num += 1;
+        } else {
+          _pinfo.num += 1;
+        }
       }
-      _server->_handleEvent(this, WS_EVT_DATA, (void *)&_pinfo, (uint8_t*)data, datalen);
-
+      if(!controlFrame)
+        _server->_handleEvent(this, WS_EVT_DATA, (void *)&_pinfo, frameData, datalen);
       _pinfo.index += datalen;
-    } else if((datalen + _pinfo.index) == _pinfo.len){
+    } else {
       _pstate = 0;
+      _pheaderReady = false;
+
       if(_pinfo.opcode == WS_DISCONNECT){
-        if(datalen){
-          uint16_t reasonCode = (uint16_t)(data[0] << 8) + data[1];
-          char * reasonString = (char*)(data+2);
+        if(payloadLen >= 2){
+          uint16_t reasonCode = (uint16_t)(payloadData[0] << 8) + payloadData[1];
+          char *reasonString = (char*)(payloadData + 2);
           if(reasonCode > 1001){
-            _server->_handleEvent(this, WS_EVT_ERROR, (void *)&reasonCode, (uint8_t*)reasonString, strlen(reasonString));
+            _server->_handleEvent(this, WS_EVT_ERROR, (void *)&reasonCode,
+                                  (uint8_t*)reasonString, strlen(reasonString));
           }
         }
         if(_status == WS_DISCONNECTING){
           _status = WS_DISCONNECTED;
-          _client->close(true);
+          if(_client)
+            _client->close(true);
         } else {
           _status = WS_DISCONNECTING;
-          _client->ackLater();
-          _queueControl(new AsyncWebSocketControl(WS_DISCONNECT, data, datalen));
+          if(_client)
+            _client->ackLater();
+          _queueControl(new AsyncWebSocketControl(WS_DISCONNECT, payloadData, payloadLen));
         }
       } else if(_pinfo.opcode == WS_PING){
-        _queueControl(new AsyncWebSocketControl(WS_PONG, data, datalen));
+        _queueControl(new AsyncWebSocketControl(WS_PONG, payloadData, payloadLen));
       } else if(_pinfo.opcode == WS_PONG){
-        if(datalen != AWSC_PING_PAYLOAD_LEN || memcmp(AWSC_PING_PAYLOAD, data, AWSC_PING_PAYLOAD_LEN) != 0)
-          _server->_handleEvent(this, WS_EVT_PONG, NULL, data, datalen);
-      } else if(_pinfo.opcode < 8){//continuation or text/binary frame
-        _server->_handleEvent(this, WS_EVT_DATA, (void *)&_pinfo, data, datalen);
+        if(payloadLen != AWSC_PING_PAYLOAD_LEN ||
+           memcmp(AWSC_PING_PAYLOAD, payloadData, AWSC_PING_PAYLOAD_LEN) != 0)
+          _server->_handleEvent(this, WS_EVT_PONG, NULL, payloadData, payloadLen);
+      } else if(_pinfo.opcode < 8){
+        _server->_handleEvent(this, WS_EVT_DATA, (void *)&_pinfo, frameData, datalen);
       }
-    } else {
-      //os_printf("frame error: len: %u, index: %llu, total: %llu\n", datalen, _pinfo.index, _pinfo.len);
-      //what should we do?
-      break;
     }
 
-    // restore byte as _handleEvent may have added a null terminator i.e., data[len] = 0;
-    if (datalen > 0)
-      data[datalen] = datalast;
-
+    free(frameData);
     data += datalen;
     plen -= datalen;
   }

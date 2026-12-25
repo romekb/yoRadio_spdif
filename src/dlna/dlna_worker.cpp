@@ -13,7 +13,7 @@
 #include <HTTPClient.h>
 
 #ifndef DLNA_WORKER_STACK
-#define DLNA_WORKER_STACK 16384
+#define DLNA_WORKER_STACK 8192
 #endif
 #ifndef DLNA_WORKER_QUEUE_LENGTH
 #define DLNA_WORKER_QUEUE_LENGTH 4
@@ -44,6 +44,7 @@ struct DlnaJob {
 static QueueHandle_t s_dlnaQueue = nullptr;
 static TaskHandle_t s_dlnaTask = nullptr;
 static volatile bool s_restorePending = false;
+static volatile bool s_dlnaStopping = false;
 
 // Track-scoped flag: ID3v2 title always takes precedence over the ID3v1 fallback.
 static volatile uint16_t s_metadataTrack = 0;
@@ -361,7 +362,11 @@ static void dlnaReadId3V1(const DlnaJob& job) {
 static void dlnaWorkerTask(void*) {
   DlnaJob job;
   for(;;) {
-    if(xQueueReceive(s_dlnaQueue, &job, portMAX_DELAY) != pdTRUE) continue;
+    if(xQueueReceive(s_dlnaQueue, &job, pdMS_TO_TICKS(100)) != pdTRUE) {
+      if(s_dlnaStopping) break;
+      continue;
+    }
+    if(s_dlnaStopping) break;
 #ifdef DLNA_DEBUG
     if(job.type == DLNA_JOB_RESTORE)
       Serial.printf("[DLNA][RESTORE] worker dequeued; autoPlay=%u\n", job.autoPlay ? 1U : 0U);
@@ -542,10 +547,21 @@ static void dlnaWorkerTask(void*) {
         break;
     }
     if(job.type == DLNA_JOB_RESTORE) s_restorePending = false;
+    if(s_dlnaStopping) break;
   }
+  if(s_dlnaQueue) xQueueReset(s_dlnaQueue);
+  s_restorePending = false;
+  s_dlnaTask = nullptr;
+  s_dlnaStopping = false;
+  vTaskDelete(nullptr);
+}
+
+void dlnaWorkerStop() {
+  if(s_dlnaTask) s_dlnaStopping = true;
 }
 
 static bool dlnaQueueJob(const DlnaJob& job) {
+  if(s_dlnaStopping) return false;
   const bool isRestore = job.type == DLNA_JOB_RESTORE;
   if(isRestore) {
 #ifdef DLNA_DEBUG          
@@ -582,6 +598,7 @@ static bool dlnaQueueJob(const DlnaJob& job) {
       if(isRestore) { s_restorePending = false; Serial.println("[DLNA][RESTORE] task creation failed"); }
       vQueueDelete(s_dlnaQueue);
       s_dlnaQueue = nullptr;
+      s_dlnaStopping = false;
       dlnaSendError("Nie można utworzyć zadania DLNA");
       return false;
     }

@@ -108,26 +108,6 @@ The connection tables are located here https://github.com/e2002/yoradio#connecti
   #define I2C_RST -1
 #endif
 
-/*        VS1053                  */
-#ifndef VS1053_CS
-  #define VS1053_CS     255 // 27
-#endif
-#ifndef VS1053_DCS
-  #define VS1053_DCS    25
-#endif
-#ifndef VS1053_DREQ
-  #define VS1053_DREQ   26
-#endif
-#ifndef VS1053_RST
-  #define VS1053_RST    -1    // set to -1 if connected to Esp EN pin
-#endif
-#ifndef VS_HSPI
-  #define VS_HSPI   false      // use HSPI for VS1053 (miso=12, mosi=13, clk=14) instead of VSPI (by default)
-#endif
-#ifndef VS_SSPI
-  #define VS_SSPI   false      // ESP32-S3: use SubSPI for VS1053 (miso=37, mosi=35, clk=36) instead of FSPI (by default)
-#endif
-
 /*        I2S DAC                 */
 #ifndef I2S_DOUT
   #define I2S_DOUT      27  // DIN connection
@@ -140,9 +120,6 @@ The connection tables are located here https://github.com/e2002/yoradio#connecti
 #endif
 
 /*        SPDIF                  */
-#if(VS1053_CS != 255)
-  #undef SPDIF_OUT
-#endif
 #ifndef SPDIF_OUT
   #define SPDIF_OUT     255  // SPDIF out pin
 #endif
