@@ -3,6 +3,7 @@
 #include "dlna_playlist.h"
 
 #ifdef USE_DLNA
+void dlnaWorkerStop();
 bool dlnaWorkerDiscover(uint8_t clientId = 0);
 bool dlnaWorkerSelectServer(uint8_t index, uint8_t clientId = 0);
 bool dlnaWorkerBrowseRoot(uint32_t startingIndex = 0, uint8_t clientId = 0);
