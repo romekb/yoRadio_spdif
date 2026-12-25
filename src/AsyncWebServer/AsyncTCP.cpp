@@ -129,6 +129,15 @@ static inline bool _get_async_event(lwip_event_packet_t ** e){
     return _async_queue && xQueueReceive(_async_queue, e, portMAX_DELAY) == pdPASS;
 }
 
+// Discard an event that will not be processed. A queued RECV event owns its pbuf.
+static void _discard_async_event(lwip_event_packet_t * e){
+    if(e->event == LWIP_TCP_RECV && e->recv.pb){
+        pbuf_free(e->recv.pb);
+        e->recv.pb = NULL;
+    }
+    free(e);
+}
+
 static bool _remove_events_with_arg(void * arg){
     lwip_event_packet_t * first_packet = NULL;
     lwip_event_packet_t * packet = NULL;
@@ -143,7 +152,7 @@ static bool _remove_events_with_arg(void * arg){
         }
         //discard packet if matching
         if((int)first_packet->arg == (int)arg){
-            free(first_packet);
+            _discard_async_event(first_packet);
             first_packet = NULL;
         //return first packet to the back of the queue
         } else if(xQueueSend(_async_queue, &first_packet, portMAX_DELAY) != pdPASS){
@@ -156,7 +165,7 @@ static bool _remove_events_with_arg(void * arg){
             return false;
         }
         if((int)packet->arg == (int)arg){
-            free(packet);
+            _discard_async_event(packet);
             packet = NULL;
         } else if(xQueueSend(_async_queue, &packet, portMAX_DELAY) != pdPASS){
             return false;
@@ -284,6 +293,17 @@ static int8_t _tcp_poll(void * arg, struct tcp_pcb * pcb) {
 
 static int8_t _tcp_recv(void * arg, struct tcp_pcb * pcb, struct pbuf *pb, int8_t err) {
     lwip_event_packet_t * e = (lwip_event_packet_t *)malloc(sizeof(lwip_event_packet_t));
+    if(!e){
+        if(pb){
+            uint16_t len = pb->tot_len;
+            tcp_recved(pcb, len);
+            pbuf_free(pb);
+        } else {
+            // FIN must still be handled in the LwIP thread.
+            AsyncClient::_s_lwip_fin(arg, pcb, err);
+        }
+        return ERR_OK;
+    }
     e->arg = arg;
     if(pb){
         //ets_printf("+R: 0x%08x\n", pcb);
@@ -300,6 +320,11 @@ static int8_t _tcp_recv(void * arg, struct tcp_pcb * pcb, struct pbuf *pb, int8_
         AsyncClient::_s_lwip_fin(e->arg, e->fin.pcb, e->fin.err);
     }
     if (!_send_async_event(&e)) {
+        if(pb){
+            uint16_t len = pb->tot_len;
+            tcp_recved(pcb, len);
+            pbuf_free(pb);
+        }
         free((void*)(e));
     }
     return ERR_OK;
