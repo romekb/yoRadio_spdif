@@ -726,7 +726,7 @@ void handleIndex(AsyncWebServerRequest * request) {
   if(network.status == CONNECTED){
     int paramsNr = request->params();
     if(paramsNr==1){
-      AsyncWebParameter* p = request->getParam(0);
+      const AsyncWebParameter* p = request->getParam(0);
       if(cmd.exec(p->name().c_str(),p->value().c_str())) {
         if(p->name()=="reset" || p->name()=="clearspiffs") request->redirect("/");
         if(p->name()=="clearspiffs") { delay(100); ESP.restart(); }

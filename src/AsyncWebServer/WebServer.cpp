@@ -1,133 +1,236 @@
-/*
-  Asynchronous WebServer library for Espressif MCUs
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// Copyright 2016-2026 Hristo Gochkov, Mathieu Carbou, Emil Muratov, Will Miles
 
-  Copyright (c) 2016 Hristo Gochkov. All rights reserved.
-  This file is part of the esp8266 core for Arduino environment.
-
-  This library is free software; you can redistribute it and/or
-  modify it under the terms of the GNU Lesser General Public
-  License as published by the Free Software Foundation; either
-  version 2.1 of the License, or (at your option) any later version.
-
-  This library is distributed in the hope that it will be useful,
-  but WITHOUT ANY WARRANTY; without even the implied warranty of
-  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
-  Lesser General Public License for more details.
-
-  You should have received a copy of the GNU Lesser General Public
-  License along with this library; if not, write to the Free Software
-  Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
-*/
 #include "ESPAsyncWebServer.h"
+#include "AsyncWebServerLogging.h"
+#include "WebAuthentication.h"
 #include "WebHandlerImpl.h"
 
+#include <memory>
+#include <string>
+#include <utility>
+
+#include "./literals.h"
+
+#if defined(ESP32) || defined(TARGET_RP2040) || defined(TARGET_RP2350) || defined(PICO_RP2040) || defined(PICO_RP2350) || defined(LIBRETINY) || defined(HOST)
+#include <WiFi.h>
+#elif defined(ESP8266)
+#include <ESP8266WiFi.h>
+#else
+#error Platform not supported
+#endif
+
+using namespace asyncsrv;
+
 bool ON_STA_FILTER(AsyncWebServerRequest *request) {
+#if ASYNCWEBSERVER_WIFI_SUPPORTED
   return WiFi.localIP() == request->client()->localIP();
+#else
+  return false;
+#endif
 }
 
 bool ON_AP_FILTER(AsyncWebServerRequest *request) {
+#if ASYNCWEBSERVER_WIFI_SUPPORTED
   return WiFi.localIP() != request->client()->localIP();
+#else
+  return false;
+#endif
 }
 
+#ifndef HAVE_FS_FILE_OPEN_MODE
+const char *fs::FileOpenMode::read = "r";
+const char *fs::FileOpenMode::write = "w";
+const char *fs::FileOpenMode::append = "a";
+#endif
 
-AsyncWebServer::AsyncWebServer(uint16_t port)
-  : _server(port)
-  , _rewrites(LinkedList<AsyncWebRewrite*>([](AsyncWebRewrite* r){ delete r; }))
-  , _handlers(LinkedList<AsyncWebHandler*>([](AsyncWebHandler* h){ delete h; }))
-{
-  _catchAllHandler = new AsyncCallbackWebHandler();
-  if(_catchAllHandler == NULL)
+void AsyncWebServer::_onClientConnect(void *s, AsyncClient *c) {
+  AsyncWebServer *server = static_cast<AsyncWebServer *>(s);
+  if (c == NULL) {
     return;
-  _server.onClient([](void *s, AsyncClient* c){
-    if(c == NULL)
-      return;
-    c->setRxTimeout(3);
-    AsyncWebServerRequest *r = new AsyncWebServerRequest((AsyncWebServer*)s, c);
-    if(r == NULL){
-      c->close(true);
-      c->free();
-      delete c;
-    }
-  }, this);
+  }
+  c->setRxTimeout(server->_httpRxTimeout);
+  std::shared_ptr<AsyncWebServerRequest> r = AsyncWebServerRequest::create(server, c);
+  if (!r) {
+    c->abort();
+    delete c;
+  }
 }
 
-AsyncWebServer::~AsyncWebServer(){
-  reset();  
+AsyncWebServer::AsyncWebServer(uint16_t port) : AsyncWebServer(port, new AsyncCallbackWebHandler()) {}
+
+AsyncWebServer::AsyncWebServer(uint16_t port, AsyncCallbackWebHandler *catchAllHandler) : _server(port) {
+  assert(catchAllHandler != nullptr);
+  _catchAllHandler = MaybeOwned<AsyncCallbackWebHandler>::adopt(catchAllHandler);
+  _server.onClient(_onClientConnect, this);
+}
+
+AsyncWebServer::AsyncWebServer(uint16_t port, AsyncCallbackWebHandler &catchAllHandler) : _server(port) {
+  _catchAllHandler = MaybeOwned<AsyncCallbackWebHandler>::borrow(catchAllHandler);
+  _server.onClient(_onClientConnect, this);
+}
+
+AsyncWebServer::~AsyncWebServer() {
+  reset();
   end();
-  if(_catchAllHandler) delete _catchAllHandler;
+  _catchAllHandler = nullptr;
+  delete _digest;
 }
 
-AsyncWebRewrite& AsyncWebServer::addRewrite(AsyncWebRewrite* rewrite){
-  _rewrites.add(rewrite);
-  return *rewrite;
+AsyncWebServer::DigestAuthContext *AsyncWebServer::_digestAuthContext() {
+  if (_digest == nullptr) {
+    DigestAuthContext *state = new (std::nothrow) DigestAuthContext();
+    if (state) {
+      generateSecret(state->secret);
+      state->opaque = generateDigestOpaque(state->secret);
+      if (state->opaque.length()) {
+        _digest = state;  // first use
+      } else {
+        // Opaque derivation failed (out of memory): retry on next use.
+        // The random secret is discarded safely — no challenge was ever
+        // issued with it (issuing requires the opaque).
+        delete state;
+      }
+    } else {
+      async_ws_log_e("Failed to allocate");
+    }
+  }
+  return _digest;
 }
 
-bool AsyncWebServer::removeRewrite(AsyncWebRewrite *rewrite){
-  return _rewrites.remove(rewrite);
+void AsyncWebServer::setDigestNonceTimeout(uint32_t seconds) {
+  if (DigestAuthContext *digest = _digestAuthContext()) {
+    digest->nonceTtl = seconds * 1000;
+  }
 }
 
-AsyncWebRewrite& AsyncWebServer::rewrite(const char* from, const char* to){
-  return addRewrite(new AsyncWebRewrite(from, to));
+void AsyncWebServer::setDigestSecret(const uint8_t secret[16]) {
+  if (!secret) {
+    return;
+  }
+  // Derive before applying: on allocation failure the previous
+  // secret/opaque pair stays intact instead of being half-updated.
+  String opaque = generateDigestOpaque(secret);
+  if (!opaque.length()) {
+    return;
+  }
+  DigestAuthContext *digest = _digest;
+  if (!digest) {
+    // First use: allocate directly. _digestAuthContext() would initialize a
+    // random secret and derive its opaque, both overwritten right below.
+    digest = new (std::nothrow) DigestAuthContext();
+    if (!digest) {
+      async_ws_log_e("Failed to allocate");
+      return;
+    }
+    _digest = digest;
+  }
+  memcpy(digest->secret, secret, sizeof(digest->secret));
+  digest->opaque = std::move(opaque);
 }
 
-AsyncWebHandler& AsyncWebServer::addHandler(AsyncWebHandler* handler){
-  _handlers.add(handler);
+AsyncWebRewrite &AsyncWebServer::addRewrite(std::shared_ptr<AsyncWebRewrite> rewrite) {
+  _rewrites.emplace_back(rewrite);
+  return *_rewrites.back().get();
+}
+
+AsyncWebRewrite &AsyncWebServer::addRewrite(AsyncWebRewrite *rewrite) {
+  _rewrites.emplace_back(rewrite);
+  return *_rewrites.back().get();
+}
+
+bool AsyncWebServer::removeRewrite(AsyncWebRewrite *rewrite) {
+  return removeRewrite(rewrite->from().c_str(), rewrite->toUrl().c_str());
+}
+
+bool AsyncWebServer::removeRewrite(const char *from, const char *to) {
+  for (auto r = _rewrites.begin(); r != _rewrites.end(); ++r) {
+    if (r->get()->from() == from && r->get()->toUrl() == to) {
+      _rewrites.erase(r);
+      return true;
+    }
+  }
+  return false;
+}
+
+AsyncWebRewrite &AsyncWebServer::rewrite(const char *from, const char *to) {
+  _rewrites.emplace_back(std::make_shared<AsyncWebRewrite>(from, to));
+  return *_rewrites.back().get();
+}
+
+AsyncWebHandler &AsyncWebServer::addHandler(AsyncWebHandler *handler) {
+  _handlers.push_back(MaybeOwned<AsyncWebHandler>::adopt(handler));
   return *handler;
 }
 
-bool AsyncWebServer::removeHandler(AsyncWebHandler *handler){
-  return _handlers.remove(handler);
+AsyncWebHandler &AsyncWebServer::addHandler(AsyncWebHandler &handler) {
+  _handlers.push_back(MaybeOwned<AsyncWebHandler>::borrow(handler));
+  return handler;
 }
 
-void AsyncWebServer::begin(){
+bool AsyncWebServer::removeHandler(AsyncWebHandler *handler) {
+  for (auto i = _handlers.begin(); i != _handlers.end(); ++i) {
+    if (i->get() == handler) {
+      // MaybeOwned destructor will delete if owned; non-owned entries are just removed
+      _handlers.erase(i);
+      return true;
+    }
+  }
+  return false;
+}
+
+void AsyncWebServer::begin() {
   _server.setNoDelay(true);
   _server.begin();
 }
 
-void AsyncWebServer::end(){
+void AsyncWebServer::end() {
   _server.end();
 }
 
 #if ASYNC_TCP_SSL_ENABLED
-void AsyncWebServer::onSslFileRequest(AcSSlFileHandler cb, void* arg){
+void AsyncWebServer::onSslFileRequest(AcSSlFileHandler cb, void *arg) {
   _server.onSslFileRequest(cb, arg);
 }
 
-void AsyncWebServer::beginSecure(const char *cert, const char *key, const char *password){
+void AsyncWebServer::beginSecure(const char *cert, const char *key, const char *password) {
   _server.beginSecure(cert, key, password);
 }
 #endif
 
-void AsyncWebServer::_handleDisconnect(AsyncWebServerRequest *request){
-  delete request;
-}
-
-void AsyncWebServer::_rewriteRequest(AsyncWebServerRequest *request){
-  for(const auto& r: _rewrites){
-    if (r->match(request)){
+void AsyncWebServer::_rewriteRequest(AsyncWebServerRequest *request) {
+  // the last rewrite that matches the request will be used
+  // we do not break the loop to allow for multiple rewrites to be applied and only the last one to be used (allows overriding)
+  for (const auto &r : _rewrites) {
+    if (r->match(request)) {
       request->_url = r->toUrl();
       request->_addGetParams(r->params());
     }
   }
 }
 
-void AsyncWebServer::_attachHandler(AsyncWebServerRequest *request){
-  for(const auto& h: _handlers){
-    if (h->filter(request) && h->canHandle(request)){
-      request->setHandler(h);
-      return;
+bool AsyncWebServer::_attachHandler(AsyncWebServerRequest *request) {
+  for (auto &entry : _handlers) {
+    if (entry->filter(request) && entry->canHandle(request)) {
+      request->setHandler(entry.get());
+      return true;
+    }
+    if (request->_sent) {
+      // the handler ended the request
+      return false;
     }
   }
-  
-  request->addInterestingHeader("ANY");
-  request->setHandler(_catchAllHandler);
+  // A catch-all handler is always installed — fallback to it.
+  request->setHandler(_catchAllHandler.get());
+  return true;
 }
 
-
-AsyncCallbackWebHandler& AsyncWebServer::on(const char* uri, WebRequestMethodComposite method, ArRequestHandlerFunction onRequest, ArUploadHandlerFunction onUpload, ArBodyHandlerFunction onBody){
-  AsyncCallbackWebHandler* handler = new AsyncCallbackWebHandler();
-  handler->setUri(uri);
-  handler->setMethod(method);
+AsyncCallbackWebHandler &AsyncWebServer::on(
+  AsyncURIMatcher uri, WebRequestMethodComposite method, ArRequestHandlerFunction onRequest, ArUploadHandlerFunction onUpload, ArBodyHandlerFunction onBody
+) {
+  AsyncCallbackWebHandler *handler = new AsyncCallbackWebHandler();
+  handler->setUri(std::move(uri));
+  handler->setMethod(std::move(method));
   handler->onRequest(onRequest);
   handler->onUpload(onUpload);
   handler->onBody(onBody);
@@ -135,59 +238,191 @@ AsyncCallbackWebHandler& AsyncWebServer::on(const char* uri, WebRequestMethodCom
   return *handler;
 }
 
-AsyncCallbackWebHandler& AsyncWebServer::on(const char* uri, WebRequestMethodComposite method, ArRequestHandlerFunction onRequest, ArUploadHandlerFunction onUpload){
-  AsyncCallbackWebHandler* handler = new AsyncCallbackWebHandler();
-  handler->setUri(uri);
-  handler->setMethod(method);
-  handler->onRequest(onRequest);
-  handler->onUpload(onUpload);
+#if ASYNC_JSON_SUPPORT == 1
+AsyncCallbackJsonWebHandler &AsyncWebServer::on(AsyncURIMatcher uri, WebRequestMethodComposite method, ArJsonRequestHandlerFunction onBody) {
+  AsyncCallbackJsonWebHandler *handler = new AsyncCallbackJsonWebHandler(std::move(uri), onBody);
+  handler->setMethod(std::move(method));
+  addHandler(handler);
+  return *handler;
+}
+#endif
+
+AsyncStaticWebHandler &AsyncWebServer::serveStatic(const char *uri, fs::FS &fs, const char *path, const char *cache_control) {
+  AsyncStaticWebHandler *handler = new AsyncStaticWebHandler(uri, fs, path, cache_control);
   addHandler(handler);
   return *handler;
 }
 
-AsyncCallbackWebHandler& AsyncWebServer::on(const char* uri, WebRequestMethodComposite method, ArRequestHandlerFunction onRequest){
-  AsyncCallbackWebHandler* handler = new AsyncCallbackWebHandler();
-  handler->setUri(uri);
-  handler->setMethod(method);
-  handler->onRequest(onRequest);
-  addHandler(handler);
-  return *handler;
-}
-
-AsyncCallbackWebHandler& AsyncWebServer::on(const char* uri, ArRequestHandlerFunction onRequest){
-  AsyncCallbackWebHandler* handler = new AsyncCallbackWebHandler();
-  handler->setUri(uri);
-  handler->onRequest(onRequest);
-  addHandler(handler);
-  return *handler;
-}
-
-AsyncStaticWebHandler& AsyncWebServer::serveStatic(const char* uri, fs::FS& fs, const char* path, const char* cache_control){
-  AsyncStaticWebHandler* handler = new AsyncStaticWebHandler(uri, fs, path, cache_control);
-  addHandler(handler);
-  return *handler;
-}
-
-void AsyncWebServer::onNotFound(ArRequestHandlerFunction fn){
+void AsyncWebServer::onNotFound(ArRequestHandlerFunction fn) {
   _catchAllHandler->onRequest(fn);
 }
 
-void AsyncWebServer::onFileUpload(ArUploadHandlerFunction fn){
+void AsyncWebServer::onFileUpload(ArUploadHandlerFunction fn) {
   _catchAllHandler->onUpload(fn);
 }
 
-void AsyncWebServer::onRequestBody(ArBodyHandlerFunction fn){
+void AsyncWebServer::onRequestBody(ArBodyHandlerFunction fn) {
   _catchAllHandler->onBody(fn);
 }
 
-void AsyncWebServer::reset(){
-  _rewrites.free();
-  _handlers.free();
-  
-  if (_catchAllHandler != NULL){
-    _catchAllHandler->onRequest(NULL);
-    _catchAllHandler->onUpload(NULL);
-    _catchAllHandler->onBody(NULL);
+AsyncWebHandler &AsyncWebServer::catchAllHandler() const {
+  return *_catchAllHandler;
+}
+
+void AsyncWebServer::setCatchAllHandler(AsyncCallbackWebHandler *handler) {
+  assert(handler != nullptr);
+  _catchAllHandler = MaybeOwned<AsyncCallbackWebHandler>::adopt(handler);
+}
+
+void AsyncWebServer::setCatchAllHandler(AsyncCallbackWebHandler &handler) {
+  _catchAllHandler = MaybeOwned<AsyncCallbackWebHandler>::borrow(handler);
+}
+
+void AsyncWebServer::reset() {
+  _rewrites.clear();
+  _handlers.clear();
+  // Note: _catchAllHandler is intentionally NOT cleared here — it persists
+  // across reset() calls (only its callbacks are cleared).
+
+  _catchAllHandler->onRequest(NULL);
+  _catchAllHandler->onUpload(NULL);
+  _catchAllHandler->onBody(NULL);
+}
+
+AsyncURIMatcher::AsyncURIMatcher(String uri, uint16_t modifiers) : _value(std::move(uri)) {
+#ifdef ASYNCWEBSERVER_REGEX
+  if (_value.startsWith("^") && _value.endsWith("$")) {
+    pattern = new std::regex(_value.c_str(), (modifiers & CaseInsensitive) ? (std::regex::icase | std::regex::optimize) : (std::regex::optimize));
+    return;  // no additional processing - flags are overwritten by pattern pointer
+  }
+#endif
+  if (modifiers & CaseInsensitive) {
+    _value.toLowerCase();
+  }
+  // Inspect _value to set flags
+  // empty URI matches everything
+  if (!_value.length()) {
+    _flags = _toFlags(Type::All, modifiers);
+  } else if (_value.endsWith("*")) {
+    // wildcard match with * at the end
+    _flags = _toFlags(Type::Prefix, modifiers);
+    _value = _value.substring(0, _value.length() - 1);
+  } else if (_value.lastIndexOf("/*.") >= 0) {
+    // prefix match with /*.ext
+    // matches any path ending with .ext
+    // e.g. /images/*.png will match /images/pic.png and /images/2023/pic.png but not /img/pic.png
+    _flags = _toFlags(Type::Extension, modifiers);
+  } else {
+    // backward compatible use case: exact match or prefix with trailing /
+    _flags = _toFlags(Type::BackwardCompatible, modifiers);
   }
 }
 
+AsyncURIMatcher::AsyncURIMatcher(String uri, Type type, uint16_t modifiers) : _value(std::move(uri)), _flags(_toFlags(type, modifiers)) {
+#ifdef ASYNCWEBSERVER_REGEX
+  if (type == Type::Regex) {
+    pattern = new std::regex(_value.c_str(), (modifiers & CaseInsensitive) ? (std::regex::icase | std::regex::optimize) : (std::regex::optimize));
+    return;  // no additional processing - flags are overwritten by pattern pointer
+  }
+#endif
+  if (modifiers & CaseInsensitive) {
+    _value.toLowerCase();
+  }
+}
+
+#ifdef ASYNCWEBSERVER_REGEX
+
+AsyncURIMatcher::AsyncURIMatcher(const AsyncURIMatcher &c) : _value(c._value), _flags(c._flags) {
+  if (_isRegex()) {
+    pattern = new std::regex(*pattern);
+  }
+}
+
+AsyncURIMatcher::AsyncURIMatcher(AsyncURIMatcher &&c) : _value(std::move(c._value)), _flags(c._flags) {
+  c._flags = _toFlags(Type::None, None);
+}
+
+AsyncURIMatcher::~AsyncURIMatcher() {
+  if (_isRegex()) {
+    delete pattern;
+  }
+}
+
+AsyncURIMatcher &AsyncURIMatcher::operator=(const AsyncURIMatcher &r) {
+  _value = r._value;
+  if (r._isRegex()) {
+    // Allocate first before we delete our current state
+    auto p = new std::regex(*r.pattern);
+    // Safely reassign our pattern
+    if (_isRegex()) {
+      delete pattern;
+    }
+    pattern = p;
+  } else {
+    if (_isRegex()) {
+      delete pattern;
+    }
+    _flags = r._flags;
+  }
+  return *this;
+}
+
+AsyncURIMatcher &AsyncURIMatcher::operator=(AsyncURIMatcher &&r) {
+  _value = std::move(r._value);
+  if (_isRegex()) {
+    delete pattern;
+  }
+  _flags = r._flags;
+  if (r._isRegex()) {
+    // We have adopted it
+    r._flags = _toFlags(Type::None, None);
+  }
+  return *this;
+}
+
+#endif
+
+bool AsyncURIMatcher::matches(AsyncWebServerRequest *request) const {
+#ifdef ASYNCWEBSERVER_REGEX
+  if (_isRegex()) {
+    // when type == Type::Regex, or when _value was auto-detected as regex
+    std::smatch matches;
+    std::string s(request->url().c_str());
+    if (std::regex_search(s, matches, *pattern)) {
+      for (size_t i = 1; i < matches.size(); ++i) {
+        request->_pathParams.emplace_back(matches[i].str().c_str());
+      }
+      return true;
+    }
+    return false;
+  }
+#endif
+
+  // extract matcher type from _flags
+  Type type;
+  uint16_t modifiers;
+  std::tie(type, modifiers) = _fromFlags(_flags);
+
+  // apply modifiers
+  String path = request->url();
+  if (modifiers & CaseInsensitive) {
+    path.toLowerCase();
+  }
+
+  switch (type) {
+    case Type::All:    return true;
+    case Type::None:   return false;
+    case Type::Exact:  return (_value == path);
+    case Type::Prefix: return path.startsWith(_value);
+    case Type::Extension:
+    {
+      int split = _value.lastIndexOf("/*.");
+      return (split >= 0 && path.startsWith(_value.substring(0, split)) && path.endsWith(_value.substring(split + 2)));
+    }
+    case Type::BackwardCompatible: return (_value == path) || path.startsWith(_value + "/");
+    default:
+      // Should never happen - programming error
+      assert("Invalid type");
+      return false;
+  }
+}

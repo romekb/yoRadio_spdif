@@ -1,371 +1,535 @@
-/*
-  Asynchronous WebServer library for Espressif MCUs
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// Copyright 2016-2026 Hristo Gochkov, Mathieu Carbou, Emil Muratov, Will Miles
 
-  Copyright (c) 2016 Hristo Gochkov. All rights reserved.
-
-  This library is free software; you can redistribute it and/or
-  modify it under the terms of the GNU Lesser General Public
-  License as published by the Free Software Foundation; either
-  version 2.1 of the License, or (at your option) any later version.
-
-  This library is distributed in the hope that it will be useful,
-  but WITHOUT ANY WARRANTY; without even the implied warranty of
-  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
-  Lesser General Public License for more details.
-
-  You should have received a copy of the GNU Lesser General Public
-  License along with this library; if not, write to the Free Software
-  Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
-*/
-#include "Arduino.h"
 #include "AsyncEventSource.h"
-#if ESP_ARDUINO_VERSION >= ESP_ARDUINO_VERSION_VAL(3, 0, 0)
-#include "rom/ets_sys.h"
-#endif
+#include "AsyncWebServerLogging.h"
 
-static String generateEventMessage(const char *message, const char *event, uint32_t id, uint32_t reconnect){
-  String ev = "";
+#include <algorithm>
+#include <list>
+#include <memory>
+#include <utility>
+#include <vector>
 
-  if(reconnect){
-    ev += "retry: ";
-    ev += String(reconnect);
-    ev += "\r\n";
+#define ASYNC_SSE_NEW_LINE_CHAR (char)0xa
+
+using namespace asyncsrv;
+
+static String generateEventMessage(const char *message, const char *event, uint32_t id, uint32_t reconnect) {
+  String str;
+  size_t len{0};
+  if (message) {
+    len += strlen(message);
   }
 
-  if(id){
-    ev += "id: ";
-    ev += String(id);
-    ev += "\r\n";
+  if (event) {
+    len += strlen(event);
   }
 
-  if(event != NULL){
-    ev += "event: ";
-    ev += String(event);
-    ev += "\r\n";
+  len += 42;  // give it some overhead
+
+  if (!str.reserve(len)) {
+    async_ws_log_e("Failed to allocate");
+    return asyncsrv::emptyString;
   }
 
-  if(message != NULL){
-    size_t messageLen = strlen(message);
-    char * lineStart = (char *)message;
-    char * lineEnd;
-    do {
-      char * nextN = strchr(lineStart, '\n');
-      char * nextR = strchr(lineStart, '\r');
-      if(nextN == NULL && nextR == NULL){
-        size_t llen = ((char *)message + messageLen) - lineStart;
-        char * ldata = (char *)malloc(llen+1);
-        if(ldata != NULL){
-          memcpy(ldata, lineStart, llen);
-          ldata[llen] = 0;
-          ev += "data: ";
-          ev += ldata;
-          ev += "\r\n\r\n";
-          free(ldata);
-        }
-        lineStart = (char *)message + messageLen;
+  if (reconnect) {
+    str += T_retry_;
+    str += reconnect;
+    str += ASYNC_SSE_NEW_LINE_CHAR;  // '\n'
+  }
+
+  if (id) {
+    str += T_id__;
+    str += id;
+    str += ASYNC_SSE_NEW_LINE_CHAR;  // '\n'
+  }
+
+  if (event != NULL) {
+    str += T_event_;
+    str += event;
+    str += ASYNC_SSE_NEW_LINE_CHAR;  // '\n'
+  }
+
+  if (!message) {
+    return str;
+  }
+
+  size_t messageLen = strlen(message);
+  char *lineStart = (char *)message;
+  char *lineEnd;
+  do {
+    char *nextN = strchr(lineStart, '\n');
+    char *nextR = strchr(lineStart, '\r');
+    if (nextN == NULL && nextR == NULL) {
+      // a message is a single-line string
+      str += T_data_;
+      str += message;
+      str += T_nn;
+      return str;
+    }
+
+    // a message is a multi-line string
+    char *nextLine = nullptr;
+    if (nextN != NULL && nextR != NULL) {  // windows line-ending \r\n
+      if (nextR + 1 == nextN) {
+        // normal \r\n sequence
+        lineEnd = nextR;
+        nextLine = nextN + 1;
       } else {
-        char * nextLine = NULL;
-        if(nextN != NULL && nextR != NULL){
-          if(nextR < nextN){
-            lineEnd = nextR;
-            if(nextN == (nextR + 1))
-              nextLine = nextN + 1;
-            else
-              nextLine = nextR + 1;
-          } else {
-            lineEnd = nextN;
-            if(nextR == (nextN + 1))
-              nextLine = nextR + 1;
-            else
-              nextLine = nextN + 1;
-          }
-        } else if(nextN != NULL){
-          lineEnd = nextN;
-          nextLine = nextN + 1;
-        } else {
-          lineEnd = nextR;
-          nextLine = nextR + 1;
-        }
-
-        size_t llen = lineEnd - lineStart;
-        char * ldata = (char *)malloc(llen+1);
-        if(ldata != NULL){
-          memcpy(ldata, lineStart, llen);
-          ldata[llen] = 0;
-          ev += "data: ";
-          ev += ldata;
-          ev += "\r\n";
-          free(ldata);
-        }
-        lineStart = nextLine;
-        if(lineStart == ((char *)message + messageLen))
-          ev += "\r\n";
+        // some abnormal \n \r mixed sequence
+        lineEnd = std::min(nextR, nextN);
+        nextLine = lineEnd + 1;
       }
-    } while(lineStart < ((char *)message + messageLen));
-  }
+    } else if (nextN != NULL) {  // Unix/Mac OS X LF
+      lineEnd = nextN;
+      nextLine = nextN + 1;
+    } else {  // some ancient garbage
+      lineEnd = nextR;
+      nextLine = nextR + 1;
+    }
 
-  return ev;
-}
+    str += T_data_;
+    str.concat(lineStart, lineEnd - lineStart);
+    str += ASYNC_SSE_NEW_LINE_CHAR;  // \n
 
-// Message
+    lineStart = nextLine;
+  } while (lineStart < ((char *)message + messageLen));
 
-AsyncEventSourceMessage::AsyncEventSourceMessage(const char * data, size_t len)
-: _data(nullptr), _len(len), _sent(0), _acked(0)
-{
-  _data = (uint8_t*)malloc(_len+1);
-  if(_data == nullptr){
-    _len = 0;
-  } else {
-    memcpy(_data, data, len);
-    _data[_len] = 0;
-  }
-}
+  // append another \n to terminate message
+  str += ASYNC_SSE_NEW_LINE_CHAR;  // '\n'
 
-AsyncEventSourceMessage::~AsyncEventSourceMessage() {
-     if(_data != NULL)
-        free(_data);
-}
-
-size_t AsyncEventSourceMessage::ack(size_t len, uint32_t time) {
-  (void)time;
-  // If the whole message is now acked...
-  if(_acked + len > _len){
-     // Return the number of extra bytes acked (they will be carried on to the next message)
-     const size_t extra = _acked + len - _len;
-     _acked = _len;
-     return extra;
-  }
-  // Return that no extra bytes left.
-  _acked += len;
-  return 0;
-}
-
-size_t AsyncEventSourceMessage::send(AsyncClient *client) {
-  const size_t len = _len - _sent;
-  if(client->space() < len){
-    return 0;
-  }
-  size_t sent = client->add((const char *)_data, len);
-  if(client->canSend())
-    client->send();
-  _sent += sent;
-  return sent; 
+  return str;
 }
 
 // Client
 
-AsyncEventSourceClient::AsyncEventSourceClient(AsyncWebServerRequest *request, AsyncEventSource *server)
-: _messageQueue(LinkedList<AsyncEventSourceMessage *>([](AsyncEventSourceMessage *m){ delete  m; }))
-{
-  _client = request->client();
-  _server = server;
-  _lastId = 0;
-  if(request->hasHeader("Last-Event-ID"))
-    _lastId = atoi(request->getHeader("Last-Event-ID")->value().c_str());
-    
+AsyncEventSourceClient::AsyncEventSourceClient(AsyncClient *client, AsyncEventSource *server, uint32_t lastId)
+  : _client(client), _server(server), _lastId(lastId) {}
+
+void AsyncEventSourceClient::_attach() {
   _client->setRxTimeout(0);
   _client->onError(NULL, NULL);
-  _client->onAck([](void *r, AsyncClient* c, size_t len, uint32_t time){ (void)c; ((AsyncEventSourceClient*)(r))->_onAck(len, time); }, this);
-  _client->onPoll([](void *r, AsyncClient* c){ (void)c; ((AsyncEventSourceClient*)(r))->_onPoll(); }, this);
+  _client->onAck(
+    [](void *r, AsyncClient *c, size_t len, uint32_t time) {
+      (void)c;
+      // Pin the client for the duration of the callback, so a release while it
+      // runs cannot free it. A release by another task before the callback
+      // starts is not covered; AsyncTCP must not dispatch after that.
+      AsyncEventSourceClientPtr self = static_cast<AsyncEventSourceClient *>(r)->shared_from_this();
+      self->_onAck(len, time);
+    },
+    this
+  );
+  _client->onPoll(
+    [](void *r, AsyncClient *c) {
+      (void)c;
+      AsyncEventSourceClientPtr self = static_cast<AsyncEventSourceClient *>(r)->shared_from_this();
+      self->_onPoll();
+    },
+    this
+  );
   _client->onData(NULL, NULL);
-  _client->onTimeout([this](void *r, AsyncClient* c __attribute__((unused)), uint32_t time){ ((AsyncEventSourceClient*)(r))->_onTimeout(time); }, this);
-  _client->onDisconnect([this](void *r, AsyncClient* c){ ((AsyncEventSourceClient*)(r))->_onDisconnect(); delete c; }, this);
-
-  _server->_addClient(this);
-  delete request;
+  _client->onTimeout(
+    [](void *r, AsyncClient *c, uint32_t time) {
+      (void)c;
+      AsyncEventSourceClientPtr self = static_cast<AsyncEventSourceClient *>(r)->shared_from_this();
+      self->_onTimeout(time);
+    },
+    this
+  );
+  _client->onDisconnect(
+    [](void *r, AsyncClient *c) {
+      (void)c;
+      // Pin first: _onDisconnect() may drop the server's reference. The
+      // AsyncClient is not deleted here: any task holding a handle may still be
+      // using it, so it lives until the last handle is dropped.
+      AsyncEventSourceClientPtr self = static_cast<AsyncEventSourceClient *>(r)->shared_from_this();
+      self->_onDisconnect();
+    },
+    this
+  );
+  _client->setNoDelay(true);
 }
 
-AsyncEventSourceClient::~AsyncEventSourceClient(){
-   _messageQueue.free();
-  close();
-}
-
-void AsyncEventSourceClient::_queueMessage(AsyncEventSourceMessage *dataMessage){
-  if(dataMessage == NULL)
-    return;
-  if(!connected()){
-    delete dataMessage;
-    return;
+AsyncEventSourceClient::~AsyncEventSourceClient() {
+  // The server holds a handle until the disconnect is reported, so one is owed
+  // only if the server was destroyed first. ~AsyncClient must not report it
+  // here: the callback would pin an expired object.
+  // This often runs inside that disconnect callback, as its pin is released.
+  // _client is null if the connection was never adopted.
+  if (_client) {
+    _client->onDisconnect(nullptr, nullptr);
+    delete _client;
   }
-  if(_messageQueue.length() >= SSE_MAX_QUEUED_MESSAGES){
-      ets_printf("ERROR: Too many messages queued\n");
-      delete dataMessage;
+}
+
+bool AsyncEventSourceClient::_queueMessage(AsyncEvent_SharedData_t &&msg) {
+  // Protect message queue access (size checks and modifications) which is not thread-safe.
+  asyncsrv::lock_guard_type lock(_lockmq);
+
+  if (_messageQueue.size() >= SSE_MAX_QUEUED_MESSAGES) {
+    async_ws_log_w("Event message queue overflow: discard message");
+    return false;
+  }
+
+  if (!msg || msg->length() == 0) {
+    return false;  // Invalid message
+  }
+
+  // Checked under the lock: connected() is false before a disconnect is
+  // reported, so either this sees it, or _onDisconnect() clears the message.
+  if (!_client->connected()) {
+    return false;
+  }
+
+  _messageQueue.emplace_back(std::move(msg));
+
+  // Send new content if we're not waiting on network buffer space
+  if (!_ack_pending && (_inflight < _max_inflight)) {
+    _runQueue();
+  }
+  return true;
+}
+
+void AsyncEventSourceClient::_onAck(size_t len, uint32_t time __attribute__((unused))) {
+  // Protect message queue access (size checks and modifications) which is not thread-safe.
+  asyncsrv::lock_guard_type lock(_lockmq);
+
+  // adjust in-flight len
+  if (len < _inflight) {
+    _inflight -= len;
   } else {
-      _messageQueue.add(dataMessage);
-  }
-  if(_client->canSend())
-    _runQueue();
-}
-
-void AsyncEventSourceClient::_onAck(size_t len, uint32_t time){
-  while(len && !_messageQueue.isEmpty()){
-    len = _messageQueue.front()->ack(len, time);
-    if(_messageQueue.front()->finished())
-      _messageQueue.remove(_messageQueue.front());
+    _inflight = 0;
   }
 
-  _runQueue();
-}
+  _ack_pending = false;  // some space has been cleared
 
-void AsyncEventSourceClient::_onPoll(){
-  if(!_messageQueue.isEmpty()){
+  // try to send another batch of data
+  if (_messageQueue.size()) {
     _runQueue();
   }
 }
 
-
-void AsyncEventSourceClient::_onTimeout(uint32_t time __attribute__((unused))){
-  _client->close(true);
-}
-
-void AsyncEventSourceClient::_onDisconnect(){
-  _client = NULL;
-  _server->_handleDisconnect(this);
-}
-
-void AsyncEventSourceClient::close(){
-  if(_client != NULL)
-    _client->close();
-}
-
-void AsyncEventSourceClient::write(const char * message, size_t len){
-  _queueMessage(new AsyncEventSourceMessage(message, len));
-}
-
-void AsyncEventSourceClient::send(const char *message, const char *event, uint32_t id, uint32_t reconnect){
-  String ev = generateEventMessage(message, event, id, reconnect);
-  _queueMessage(new AsyncEventSourceMessage(ev.c_str(), ev.length()));
-}
-
-void AsyncEventSourceClient::_runQueue(){
-  while(!_messageQueue.isEmpty() && _messageQueue.front()->finished()){
-    _messageQueue.remove(_messageQueue.front());
-  }
-
-  for(auto i = _messageQueue.begin(); i != _messageQueue.end(); ++i)
-  {
-    if(!(*i)->sent())
-      (*i)->send(_client);
+void AsyncEventSourceClient::_onPoll() {
+  // Protect message queue access (size checks and modifications) which is not thread-safe.
+  asyncsrv::lock_guard_type lock(_lockmq);
+  if ((_messageQueue.size()) && (_inflight < _max_inflight)) {
+    _runQueue();
   }
 }
 
-
-// Handler
-
-AsyncEventSource::AsyncEventSource(const String& url)
-  : _url(url)
-  , _clients(LinkedList<AsyncEventSourceClient *>([](AsyncEventSourceClient *c){ delete c; }))
-  , _connectcb(NULL)
-{}
-
-AsyncEventSource::~AsyncEventSource(){
+void AsyncEventSourceClient::_onTimeout(uint32_t time __attribute__((unused))) {
   close();
 }
 
-void AsyncEventSource::onConnect(ArEventHandlerFunction cb){
-  _connectcb = cb;
-}
-
-void AsyncEventSource::_addClient(AsyncEventSourceClient * client){
-  /*char * temp = (char *)malloc(2054);
-  if(temp != NULL){
-    memset(temp+1,' ',2048);
-    temp[0] = ':';
-    temp[2049] = '\r';
-    temp[2050] = '\n';
-    temp[2051] = '\r';
-    temp[2052] = '\n';
-    temp[2053] = 0;
-    client->write((const char *)temp, 2053);
-    free(temp);
-  }*/
-  
-  _clients.add(client);
-  if(_connectcb)
-    _connectcb(client);
-}
-
-void AsyncEventSource::_handleDisconnect(AsyncEventSourceClient * client){
-  _clients.remove(client);
-}
-
-void AsyncEventSource::close(){
-  for(const auto &c: _clients){
-    if(c->connected())
-      c->close();
+void AsyncEventSourceClient::_onDisconnect() {
+  if (_server) {
+    _server->_handleDisconnect(this);
   }
+  // Drop queued messages: they can never be delivered anymore. Do it after
+  // the disconnect callback so packetsWaiting() still reports the backlog
+  // there, as it did when the client was destroyed immediately on erase.
+  // Without this, an app holding a handle would keep the backlog in memory
+  // until the last handle is dropped.
+  {
+    asyncsrv::lock_guard_type lock(_lockmq);
+    _messageQueue.clear();
+  }
+}
+
+void AsyncEventSourceClient::close() {
+#if defined(ESP8266) || defined(TARGET_RP2040) || defined(TARGET_RP2350) || defined(PICO_RP2040) || defined(PICO_RP2350)
+  _client->close(true);  // close() waits for a poll there, so reports later
+#else
+  _client->close();
+#endif
+}
+
+bool AsyncEventSourceClient::send(const char *message, const char *event, uint32_t id, uint32_t reconnect) {
+  if (!connected()) {
+    return false;
+  }
+  return _queueMessage(std::make_shared<String>(generateEventMessage(message, event, id, reconnect)));
+}
+
+void AsyncEventSourceClient::_runQueue() {
+  // there is no need to lock the mutex here, 'cause all the calls to this method must be already lock'ed
+  size_t total_bytes_written = 0;
+  while (!_messageQueue.empty()) {
+    auto &data = _messageQueue.front();
+    size_t len = data->length() - _sent;
+    /*
+      add() would call lwip's tcp_write() under the AsyncTCP hood with apiflags argument.
+      By default apiflags=ASYNC_WRITE_FLAG_COPY
+      we could have used apiflags with this flag unset to pass data by reference and avoid copy to socket buffer,
+      but looks like it does not work for Arduino's lwip in ESP32/IDF
+      it is enforced in https://github.com/espressif/esp-lwip/blob/0606eed9d8b98a797514fdf6eabb4daf1c8c8cd9/src/core/tcp_out.c#L422C5-L422C30
+      if LWIP_NETIF_TX_SINGLE_PBUF is set, and it is set indeed in IDF
+      https://github.com/espressif/esp-idf/blob/a0f798cfc4bbd624aab52b2c194d219e242d80c1/components/lwip/port/include/lwipopts.h#L744
+
+      So let's just keep it enforced ASYNC_WRITE_FLAG_COPY and keep in mind that there is no zero-copy
+    */
+    size_t bytes_written = _client->add(data->c_str() + _sent, len, ASYNC_WRITE_FLAG_COPY);  //  ASYNC_WRITE_FLAG_MORE
+    if (bytes_written == 0) {
+      break;  // Send buffer is 100% full
+    }
+    total_bytes_written += bytes_written;
+    _inflight += bytes_written;
+    if ((_sent + bytes_written) == data->length()) {
+      _messageQueue.pop_front();
+      _sent = 0;
+    } else {
+      _sent += bytes_written;
+    }
+    if (_sent || _inflight > _max_inflight) {
+      // Incomplete message or inflight bytes exceed the maximum allowed
+      break;
+    }
+  }
+
+  // If we exited the loop with messages still in the queue, it means we couldn't send all of them;
+  // flag that we're waiting for an acknowledgment from the client
+  if (!_messageQueue.empty()) {
+    _ack_pending = true;
+  }
+
+  // flush socket
+  if (total_bytes_written) {
+    _client->send();
+  }
+}
+
+void AsyncEventSourceClient::set_max_inflight_bytes(size_t value) {
+  if (value >= SSE_MIN_INFLIGH && value <= SSE_MAX_INFLIGH) {
+    _max_inflight = value;
+  }
+}
+
+/*  AsyncEventSource  */
+
+AsyncEventSource::~AsyncEventSource() {
+  // Note this is not fully safe with AsyncTCP <=3.6 as it does not guarantee that closing a client
+  // will not be racing with a network callback that might also be closing the client.
+  close();
+  // A report already under way must not reach this server.
+  asyncsrv::lock_guard_type lock(_client_queue_lock);
+  for (const auto &c : _clients) {
+    c->_server = nullptr;
+  }
+}
+
+void AsyncEventSource::authorizeConnect(ArAuthorizeConnectHandler cb) {
+  AsyncAuthorizationMiddleware *m = new AsyncAuthorizationMiddleware(401, cb);
+  m->_freeOnRemoval = true;
+  addMiddleware(m);
+}
+
+void AsyncEventSource::_addClient(const AsyncEventSourceClientPtr &client, AsyncWebServerRequest *request) {
+  // Called from a network callback of the request, so no other event of this
+  // connection can run until _addClient() returns, and none is lost in between.
+  client->_client = request->clientRelease();
+  // Not in the constructor: needs shared_from_this().
+  client->_attach();
+
+  // Run user connect callback before adding the client to the list.
+  // This prevents races with a user task closing clients via getClients(), which could
+  // trigger the disconnect callback before we ever notified them of the new connection.
+  // Note the user may choose to disconnect in their callback if they want to reject this
+  // connection for any reason.
+  if (_connectcb) {
+    _connectcb(request, client);
+  }
+
+  // List the client unless its disconnect has been reported. One that is down
+  // but not yet reported is listed: the report is ours, and erases it.
+  asyncsrv::lock_guard_type lock(_client_queue_lock);
+  if (client->_server) {
+    _clients.emplace_back(client);
+    _adjust_inflight_window();
+  }
+}
+
+void AsyncEventSource::_handleDisconnect(AsyncEventSourceClient *client) {
+  // The client is kept alive by the caller's shared handle (network callback
+  // pin or app-held handle), so firing callbacks with a usable object is safe.
+  if (_disconnectcb) {
+    _disconnectcb(client->shared_from_this());
+  }
+  asyncsrv::lock_guard_type lock(_client_queue_lock);
+  client->_server = nullptr;  // reported: _addClient() must not list it
+  for (auto i = _clients.begin(); i != _clients.end(); ++i) {
+    if (i->get() == client) {
+      _clients.erase(i);
+      break;
+    }
+  }
+  _adjust_inflight_window();
+}
+
+void AsyncEventSource::close() {
+  // This is called by the destructor, so it must not allocate as that could throw.
+  // Rotate through the list instead of copying it. Clients stay listed until they're
+  // reported, which erases them.  We must close outside the lock, as it may report
+  // on the calling task.
+  size_t remaining;
+  {
+    asyncsrv::lock_guard_type lock(_client_queue_lock);
+    remaining = _clients.size();
+  }
+  while (remaining--) {
+    AsyncEventSourceClientPtr c;
+    {
+      asyncsrv::lock_guard_type lock(_client_queue_lock);
+      if (_clients.empty()) {
+        return;
+      }
+      c = _clients.front();
+      _clients.splice(_clients.end(), _clients, _clients.begin());
+    }
+    // Unconditional: this also reports a disconnect that is still queued.
+    c->close();
+  }
+}
+
+std::vector<AsyncEventSourceClientPtr> AsyncEventSource::getClients() const {
+  std::vector<AsyncEventSourceClientPtr> snapshot;
+  asyncsrv::lock_guard_type lock(_client_queue_lock);
+  snapshot.reserve(_clients.size());
+  for (const auto &c : _clients) {
+    snapshot.push_back(c);
+  }
+  return snapshot;
 }
 
 // pmb fix
 size_t AsyncEventSource::avgPacketsWaiting() const {
-  if(_clients.isEmpty())
-    return 0;
-  
-  size_t    aql=0;
-  uint32_t  nConnectedClients=0;
-  
-  for(const auto &c: _clients){
-    if(c->connected()) {
-      aql+=c->packetsWaiting();
+  size_t aql = 0;
+  uint32_t nConnectedClients = 0;
+  asyncsrv::lock_guard_type lock(_client_queue_lock);
+  for (const auto &c : _clients) {
+    if (c->connected()) {
+      aql += c->packetsWaiting();
       ++nConnectedClients;
     }
   }
-//  return aql / nConnectedClients;
-  return ((aql) + (nConnectedClients/2))/(nConnectedClients); // round up
+  return nConnectedClients == 0 ? 0 : ((aql) + (nConnectedClients / 2)) / (nConnectedClients);  // round up
 }
 
-void AsyncEventSource::send(const char *message, const char *event, uint32_t id, uint32_t reconnect){
-
-
-  String ev = generateEventMessage(message, event, id, reconnect);
-  for(const auto &c: _clients){
-    if(c->connected()) {
-      c->write(ev.c_str(), ev.length());
+AsyncEventSource::SendStatus AsyncEventSource::send(const char *message, const char *event, uint32_t id, uint32_t reconnect) {
+  AsyncEvent_SharedData_t shared_msg = std::make_shared<String>(generateEventMessage(message, event, id, reconnect));
+  asyncsrv::lock_guard_type lock(_client_queue_lock);
+  size_t hits = 0;
+  size_t miss = 0;
+  for (const auto &c : _clients) {
+    if (c->connected()) {
+      if (c->write(shared_msg)) {
+        ++hits;
+      } else {
+        ++miss;
+      }
     }
   }
+  return hits == 0 ? DISCARDED : (miss == 0 ? ENQUEUED : PARTIALLY_ENQUEUED);
 }
 
 size_t AsyncEventSource::count() const {
-  return _clients.count_if([](AsyncEventSourceClient *c){
-    return c->connected();
-  });
-}
-
-bool AsyncEventSource::canHandle(AsyncWebServerRequest *request){
-  if(request->method() != HTTP_GET || !request->url().equals(_url)) {
-    return false;
+  asyncsrv::lock_guard_type lock(_client_queue_lock);
+  size_t n_clients{0};
+  for (const auto &i : _clients) {
+    if (i->connected()) {
+      ++n_clients;
+    }
   }
-  request->addInterestingHeader("Last-Event-ID");
-  return true;
+
+  return n_clients;
 }
 
-void AsyncEventSource::handleRequest(AsyncWebServerRequest *request){
-  if((_username != "" && _password != "") && !request->authenticate(_username.c_str(), _password.c_str()))
-    return request->requestAuthentication();
-  request->send(new AsyncEventSourceResponse(this));
+bool AsyncEventSource::canHandle(AsyncWebServerRequest *request) const {
+  return request->isSSE() && request->url().equals(_url);
 }
 
-// Response
+void AsyncEventSource::handleRequest(AsyncWebServerRequest *request) {
+  AsyncWebServerResponse *response = new (std::nothrow) AsyncEventSourceResponse(this);
+  if (!response) {
+    async_ws_log_e("Failed to allocate");
+    request->sendRawResponse(asyncsrv::T_HTTP_503_HEAD);
+    return;
+  }
+  request->send(response);
+}
 
-AsyncEventSourceResponse::AsyncEventSourceResponse(AsyncEventSource *server){
-  _server = server;
+// list iteration protected by caller's lock
+void AsyncEventSource::_adjust_inflight_window() {
+  const size_t clientCount = count();
+  if (clientCount) {
+    size_t inflight = SSE_MAX_INFLIGH / clientCount;
+    for (const auto &c : _clients) {
+      if (c->connected()) {
+        c->set_max_inflight_bytes(inflight);
+      }
+    }
+    // Serial.printf("adjusted inflight to: %u\n", inflight);
+  }
+}
+
+/*  Response  */
+
+AsyncEventSourceResponse::AsyncEventSourceResponse(AsyncEventSource *server) : _server(server) {
   _code = 200;
-  _contentType = "text/event-stream";
+  _contentType = T_text_event_stream;
   _sendContentLength = false;
-  addHeader("Cache-Control", "no-cache");
-  addHeader("Connection","keep-alive");
+  addHeader(T_Cache_Control, T_no_cache);
+  addHeader(T_Connection, T_keep_alive);
 }
 
-void AsyncEventSourceResponse::_respond(AsyncWebServerRequest *request){
-  String out = _assembleHead(request->version());
-  request->client()->write(out.c_str(), _headLength);
+void AsyncEventSourceResponse::_respond(AsyncWebServerRequest *request) {
+  String out;
+  if (!_assembleHead(out, request->version())) {
+    // Head assembly ran out of memory: fail the stream instead of sending a
+    // corrupted head.
+    async_ws_log_e("Failed to allocate");
+    _state = RESPONSE_FAILED;
+    request->sendRawResponse(asyncsrv::T_HTTP_503_HEAD);
+    return;
+  }
+  uint32_t lastId = 0;
+  if (request->hasHeader(T_Last_Event_ID)) {
+    lastId = strtoul(request->getHeader(T_Last_Event_ID)->value().c_str(), nullptr, 10);
+  }
+  // Allocate the SSE client before committing anything to the connection, so
+  // an allocation failure can still be answered with 503.
+  _client.reset(new (std::nothrow) AsyncEventSourceClient(nullptr, _server, lastId));
+  if (!_client) {
+    async_ws_log_e("Failed to allocate");
+    _state = RESPONSE_FAILED;
+    request->sendRawResponse(asyncsrv::T_HTTP_503_HEAD);
+    return;
+  }
+  // add(), not write(): ESPAsyncTCP's write() reports 0 if the flush fails,
+  // although the head is queued.
+  if (request->client()->add(out.c_str(), _headLength, ASYNC_WRITE_FLAG_COPY) < _headLength) {
+    // The head is not fully queued, so the stream cannot start.
+    async_ws_log_e("Failed to send the head");
+    _client.reset();
+    _state = RESPONSE_FAILED;
+    request->client()->close();
+    return;
+  }
+  request->client()->send();
+  // Not finished: the request would close the connection on the next ack.
   _state = RESPONSE_WAIT_ACK;
 }
 
-size_t AsyncEventSourceResponse::_ack(AsyncWebServerRequest *request, size_t len, uint32_t time __attribute__((unused))){
-  if(len){
-    new AsyncEventSourceClient(request, _server);
+size_t AsyncEventSourceResponse::_ack(AsyncWebServerRequest *request, size_t len, uint32_t time) {
+  (void)len;
+  (void)time;
+  // The request's ack and poll callbacks call this, so the connection changes
+  // hands in order with its own events. If it drops first, the request is told,
+  // and deletes this response with the unadopted client. The request's own
+  // callback pins it, and so this response, until we return.
+  if (_client) {
+    AsyncEventSourceClientPtr client = std::move(_client);
+    _server->_addClient(client, request);
   }
   return 0;
 }
-
