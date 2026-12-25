@@ -20,6 +20,13 @@ static DlnaBrowsePage* s_page = nullptr;
 static uint32_t s_pageStart = UINT32_MAX;
 static uint32_t s_currentTrack = 0;
 static SemaphoreHandle_t s_pageMutex = nullptr;
+static SemaphoreHandle_t s_browseMutex = nullptr;
+
+static bool dlnaEnsureMutexes() {
+  if (!s_pageMutex) s_pageMutex = xSemaphoreCreateMutex();
+  if (!s_browseMutex) s_browseMutex = xSemaphoreCreateMutex();
+  return s_pageMutex && s_browseMutex;
+}
 
 void dlnaLoadResumeState(DlnaResumeState& state) {
   memset(&state, 0, sizeof(state));
@@ -78,47 +85,63 @@ const DlnaServer* dlnaServerAt(uint8_t index) {
 }
 
 bool dlnaSelectServer(uint8_t index) {
-  if (s_pageMutex && xSemaphoreTake(s_pageMutex, portMAX_DELAY) != pdTRUE) return false;
-  s_serverSelected = false;
-  s_controlUrl = "";
+  if (!dlnaEnsureMutexes() ||
+      xSemaphoreTake(s_browseMutex, portMAX_DELAY) != pdTRUE) return false;
+
+  DlnaServer server{};
+  if (xSemaphoreTake(s_pageMutex, portMAX_DELAY) != pdTRUE) {
+    xSemaphoreGive(s_browseMutex);
+    return false;
+  }
+  const bool valid = s_servers && index < s_serverCount;
+  if (valid) server = s_servers[index];
+  xSemaphoreGive(s_pageMutex);
+  if (!valid) {
+    Serial.printf("[DLNA][SELECT] invalid server index=%u count=%u serversAllocated=%u\n",
+                  (unsigned)index, (unsigned)s_serverCount, s_servers ? 1U : 0U);
+    xSemaphoreGive(s_browseMutex);
+    return false;
+  }
+
+#ifdef DLNA_DEBUG
+  Serial.printf("[DLNA][SELECT] resolving server index=%u location='%s' usn='%s'\n",
+                (unsigned)index, server.location, server.usn);
+#endif
+  // Description HTTP request must not hold the playlist/cache mutex.
+  String controlUrl;
+  if (!s_client.resolveContentDirectory(server, controlUrl)) {
+    Serial.println("[DLNA][SELECT] resolveContentDirectory failed");
+    xSemaphoreGive(s_browseMutex);
+    return false;
+  }
+
+  DlnaBrowsePage* page = s_client.createBrowsePage();
+  if (!page) {
+    Serial.println("[DLNA] Browse page allocation failed");
+    xSemaphoreGive(s_browseMutex);
+    return false;
+  }
+
+  if (xSemaphoreTake(s_pageMutex, portMAX_DELAY) != pdTRUE) {
+    s_client.freeBrowsePage(page);
+    xSemaphoreGive(s_browseMutex);
+    return false;
+  }
+  s_serverSelected = true;
+  s_controlUrl = controlUrl;
   s_playlistObjectId = "";
   s_playlistTrackCount = 0;
   s_currentTrack = 0;
   s_pageStart = UINT32_MAX;
-  if (s_page) {
-    s_client.freeBrowsePage(s_page);
-    s_page = nullptr;
-  }
-  if (!s_servers || index >= s_serverCount) {
-    Serial.printf("[DLNA][SELECT] invalid server index=%u count=%u serversAllocated=%u\n",
-                  (unsigned)index, (unsigned)s_serverCount, s_servers ? 1U : 0U);
-    if (s_pageMutex) xSemaphoreGive(s_pageMutex);
-    return false;
-  }
-#ifdef DLNA_DEBUG      
-  Serial.printf("[DLNA][SELECT] resolving server index=%u location='%s' usn='%s'\n",
-                (unsigned)index, s_servers[index].location, s_servers[index].usn);
-#endif                
-  if (!s_client.resolveContentDirectory(s_servers[index], s_controlUrl)) {
-    Serial.println("[DLNA][SELECT] resolveContentDirectory failed");
-    s_controlUrl = "";
-    if (s_pageMutex) xSemaphoreGive(s_pageMutex);
-    return false;
-  }
+  DlnaBrowsePage* oldPage = s_page;
+  s_page = page;
+  xSemaphoreGive(s_pageMutex);
 
-  if (!s_page) s_page = s_client.createBrowsePage();
-  if (!s_page) {
-    s_controlUrl = "";
-    Serial.println("[DLNA] Browse page allocation failed");
-    if (s_pageMutex) xSemaphoreGive(s_pageMutex);
-    return false;
-  }
-
-  s_serverSelected = true;
-#ifdef DLNA_DEBUG      
-  Serial.printf("[DLNA][SELECT] server selected; controlURL='%s'\n", s_controlUrl.c_str());
-#endif  
-  if (s_pageMutex) xSemaphoreGive(s_pageMutex);
+  if (oldPage) s_client.freeBrowsePage(oldPage);
+#ifdef DLNA_DEBUG
+  Serial.printf("[DLNA][SELECT] server selected; controlURL='%s'\n", controlUrl.c_str());
+#endif
+  xSemaphoreGive(s_browseMutex);
   return true;
 }
 
@@ -142,18 +165,23 @@ bool dlnaSelectServerDirect(const DlnaServer& server) {
 }
 
 void dlnaDisconnectServer() {
-  if (s_pageMutex && xSemaphoreTake(s_pageMutex, portMAX_DELAY) != pdTRUE) return;
+  if (!dlnaEnsureMutexes() ||
+      xSemaphoreTake(s_browseMutex, portMAX_DELAY) != pdTRUE) return;
+  if (xSemaphoreTake(s_pageMutex, portMAX_DELAY) != pdTRUE) {
+    xSemaphoreGive(s_browseMutex);
+    return;
+  }
   s_serverSelected = false;
   s_controlUrl = "";
   s_playlistObjectId = "";
   s_playlistTrackCount = 0;
   s_currentTrack = 0;
   s_pageStart = UINT32_MAX;
-  if (s_page) {
-    s_client.freeBrowsePage(s_page);
-    s_page = nullptr;
-  }
-  if (s_pageMutex) xSemaphoreGive(s_pageMutex);
+  DlnaBrowsePage* oldPage = s_page;
+  s_page = nullptr;
+  xSemaphoreGive(s_pageMutex);
+  if (oldPage) s_client.freeBrowsePage(oldPage);
+  xSemaphoreGive(s_browseMutex);
 }
 
 bool dlnaServerSelected() {
@@ -179,87 +207,141 @@ bool dlnaBrowseFolder(const char* objectId, DlnaBrowsePage* page, uint32_t start
 
 bool dlnaOpenPlaylist(const char* objectId, uint32_t& trackCount) {
   trackCount = 0;
-  if (!s_pageMutex) s_pageMutex = xSemaphoreCreateMutex();
-  if (!s_pageMutex) {
-    Serial.println("[DLNA][PLAYLIST] mutex creation failed");
-    return false;
-  }
+  if (!objectId || !objectId[0] || !dlnaEnsureMutexes() ||
+      xSemaphoreTake(s_browseMutex, portMAX_DELAY) != pdTRUE) return false;
+
+  String controlUrl;
   if (xSemaphoreTake(s_pageMutex, portMAX_DELAY) != pdTRUE) {
-    Serial.println("[DLNA][PLAYLIST] mutex acquisition failed");
+    xSemaphoreGive(s_browseMutex);
     return false;
   }
-  if (!s_serverSelected || !objectId || !objectId[0]) {
+  const bool valid = s_serverSelected && s_controlUrl.length();
+  if (valid) controlUrl = s_controlUrl;
+  xSemaphoreGive(s_pageMutex);
+  if (!valid) {
     Serial.printf("[DLNA][PLAYLIST] invalid open state: serverSelected=%u objectId='%s'\n",
-                  s_serverSelected ? 1U : 0U, objectId ? objectId : "(null)");
-    xSemaphoreGive(s_pageMutex);
+                  s_serverSelected ? 1U : 0U, objectId);
+    xSemaphoreGive(s_browseMutex);
     return false;
   }
-  if (!s_page) s_page = s_client.createBrowsePage();
-  if (!s_page) {
+
+  // Fetch into a private page. The shared cache remains readable by HTTP
+  // callbacks while the server is processing this potentially slow request.
+  DlnaBrowsePage* freshPage = s_client.createBrowsePage();
+  if (!freshPage) {
     Serial.println("[DLNA][PLAYLIST] browse page allocation failed");
-    xSemaphoreGive(s_pageMutex);
+    xSemaphoreGive(s_browseMutex);
     return false;
   }
-
-#ifdef DLNA_DEBUG      
+#ifdef DLNA_DEBUG
   Serial.printf("[DLNA][PLAYLIST] Browse start objectId='%s'\n", objectId);
-#endif  
-  if (!s_client.browse(s_controlUrl, objectId, 0, s_page)) {
+#endif
+  if (!s_client.browse(controlUrl, objectId, 0, freshPage)) {
     Serial.println("[DLNA][PLAYLIST] Browse failed");
-    xSemaphoreGive(s_pageMutex);
+    s_client.freeBrowsePage(freshPage);
+    xSemaphoreGive(s_browseMutex);
     return false;
   }
-  if (!s_page->numberReturned || !s_page->count) {
-#ifdef DLNA_DEBUG      
+  if (!freshPage->numberReturned || !freshPage->count) {
+#ifdef DLNA_DEBUG
     Serial.printf("[DLNA][PLAYLIST] empty Browse result: numberReturned=%lu parsed=%u total=%lu\n",
-                  (unsigned long)s_page->numberReturned, (unsigned)s_page->count,
-                  (unsigned long)s_page->totalMatches);
-#endif                  
-    xSemaphoreGive(s_pageMutex);
+                  (unsigned long)freshPage->numberReturned, (unsigned)freshPage->count,
+                  (unsigned long)freshPage->totalMatches);
+#endif
+    s_client.freeBrowsePage(freshPage);
+    xSemaphoreGive(s_browseMutex);
     return false;
   }
 
-  // Preserve the server's complete object order. Containers and unsupported
-  // resources remain in the playlist index and are skipped only at playback.
+  if (xSemaphoreTake(s_pageMutex, portMAX_DELAY) != pdTRUE) {
+    s_client.freeBrowsePage(freshPage);
+    xSemaphoreGive(s_browseMutex);
+    return false;
+  }
+  if (!s_serverSelected || s_controlUrl != controlUrl) {
+    xSemaphoreGive(s_pageMutex);
+    s_client.freeBrowsePage(freshPage);
+    xSemaphoreGive(s_browseMutex);
+    return false;
+  }
+  if (!s_page) {
+    s_page = freshPage;
+    freshPage = nullptr;
+  } else {
+    memcpy(s_page, freshPage, sizeof(DlnaBrowsePage));
+  }
   s_playlistObjectId = objectId;
   s_currentTrack = 0;
   s_playlistTrackCount = s_page->totalMatches;
   s_pageStart = 0;
   trackCount = s_playlistTrackCount;
-#ifdef DLNA_DEBUG      
+  const bool opened = trackCount > 0;
+#ifdef DLNA_DEBUG
   Serial.printf("[DLNA] Virtual playlist opened: %lu tracks, objectId=%s\n",
                 (unsigned long)s_playlistTrackCount, objectId);
-#endif                
-  const bool opened = s_playlistTrackCount > 0;
+#endif
   xSemaphoreGive(s_pageMutex);
+  if (freshPage) s_client.freeBrowsePage(freshPage);
+  xSemaphoreGive(s_browseMutex);
   return opened;
 }
 
 bool dlnaGetPlaylistTrack(uint32_t index, DlnaEntry& entry) {
-  if (!s_pageMutex || xSemaphoreTake(s_pageMutex, portMAX_DELAY) != pdTRUE) return false;
+  if (!dlnaEnsureMutexes() ||
+      xSemaphoreTake(s_browseMutex, portMAX_DELAY) != pdTRUE) return false;
+
+  String controlUrl;
+  String objectId;
+  uint32_t pageStart = (index / DLNA_PAGE_SIZE) * DLNA_PAGE_SIZE;
+  if (xSemaphoreTake(s_pageMutex, portMAX_DELAY) != pdTRUE) {
+    xSemaphoreGive(s_browseMutex);
+    return false;
+  }
   if (!s_serverSelected || !s_playlistObjectId.length() || !s_page ||
       index >= s_playlistTrackCount) {
     xSemaphoreGive(s_pageMutex);
+    xSemaphoreGive(s_browseMutex);
     return false;
   }
-
-  uint32_t pageStart = (index / DLNA_PAGE_SIZE) * DLNA_PAGE_SIZE;
-  if (s_pageStart != pageStart) {
-    if (!s_client.browse(s_controlUrl, s_playlistObjectId, pageStart, s_page)) {
-      xSemaphoreGive(s_pageMutex);
-      return false;
-    }
-    s_pageStart = pageStart;
-  }
-
-  uint32_t offset = index - s_pageStart;
-  if (offset >= s_page->count) {
+  if (s_pageStart == pageStart) {
+    const uint32_t offset = index - s_pageStart;
+    const bool found = offset < s_page->count;
+    if (found) entry = s_page->entries[offset];
     xSemaphoreGive(s_pageMutex);
+    xSemaphoreGive(s_browseMutex);
+    return found;
+  }
+  controlUrl = s_controlUrl;
+  objectId = s_playlistObjectId;
+  xSemaphoreGive(s_pageMutex);
+
+  DlnaBrowsePage* freshPage = s_client.createBrowsePage();
+  if (!freshPage || !s_client.browse(controlUrl, objectId, pageStart, freshPage)) {
+    if (freshPage) s_client.freeBrowsePage(freshPage);
+    xSemaphoreGive(s_browseMutex);
     return false;
   }
-  entry = s_page->entries[offset];
+
+  if (xSemaphoreTake(s_pageMutex, portMAX_DELAY) != pdTRUE) {
+    s_client.freeBrowsePage(freshPage);
+    xSemaphoreGive(s_browseMutex);
+    return false;
+  }
+  bool found = false;
+  if (s_serverSelected && s_controlUrl == controlUrl &&
+      s_playlistObjectId == objectId && s_page) {
+    memcpy(s_page, freshPage, sizeof(DlnaBrowsePage));
+    s_pageStart = pageStart;
+    const uint32_t offset = index - s_pageStart;
+    if (offset < s_page->count) {
+      entry = s_page->entries[offset];
+      found = true;
+    }
+  }
   xSemaphoreGive(s_pageMutex);
-  return true;
+  s_client.freeBrowsePage(freshPage);
+  xSemaphoreGive(s_browseMutex);
+  return found;
 }
 
 static bool dlnaIsPlayableEntry(const DlnaEntry& entry) {
@@ -288,40 +370,84 @@ static bool dlnaIsPlayableEntry(const DlnaEntry& entry) {
 }
 
 bool dlnaFindPlayableTrack(uint32_t requestedTrack, uint32_t& playableTrack, bool forceSearchDown) {
+  if (!dlnaEnsureMutexes() ||
+      xSemaphoreTake(s_browseMutex, portMAX_DELAY) != pdTRUE) return false;
+
+  String controlUrl;
+  String objectId;
+  uint32_t trackCount = 0;
+  uint32_t currentTrack = 0;
+  if (xSemaphoreTake(s_pageMutex, portMAX_DELAY) != pdTRUE) {
+    xSemaphoreGive(s_browseMutex);
+    return false;
+  }
   playableTrack = s_currentTrack;
-  if (!s_pageMutex) s_pageMutex = xSemaphoreCreateMutex();
-  if (!s_pageMutex || xSemaphoreTake(s_pageMutex, portMAX_DELAY) != pdTRUE) return false;
   if (!s_serverSelected || !s_playlistObjectId.length() || !s_page ||
       !s_playlistTrackCount || !requestedTrack || requestedTrack > s_playlistTrackCount) {
     xSemaphoreGive(s_pageMutex);
+    xSemaphoreGive(s_browseMutex);
     return false;
   }
+  controlUrl = s_controlUrl;
+  objectId = s_playlistObjectId;
+  trackCount = s_playlistTrackCount;
+  currentTrack = s_currentTrack;
+  xSemaphoreGive(s_pageMutex);
 
   // With no previously playing item (initial restore), default to searching up.
-  const bool searchUp = !s_currentTrack || (!forceSearchDown && requestedTrack >= s_currentTrack);
+  const bool searchUp = !currentTrack || (!forceSearchDown && requestedTrack >= currentTrack);
   uint32_t index = requestedTrack - 1;
-  for (uint32_t checked = 0; checked < s_playlistTrackCount; ++checked) {
+  DlnaBrowsePage* freshPage = nullptr;
+  bool result = false;
+
+  for (uint32_t checked = 0; checked < trackCount; ++checked) {
     const uint32_t pageStart = (index / DLNA_PAGE_SIZE) * DLNA_PAGE_SIZE;
-    if (s_pageStart != pageStart) {
-      if (!s_client.browse(s_controlUrl, s_playlistObjectId, pageStart, s_page)) {
-        xSemaphoreGive(s_pageMutex);
-        return false;
-      }
-      s_pageStart = pageStart;
-    }
+    DlnaEntry entry{};
+    bool haveEntry = false;
 
-    const uint32_t offset = index - s_pageStart;
-    if (offset < s_page->count && dlnaIsPlayableEntry(s_page->entries[offset])) {
-      playableTrack = index + 1;
+    if (xSemaphoreTake(s_pageMutex, portMAX_DELAY) != pdTRUE) break;
+    if (!s_serverSelected || s_controlUrl != controlUrl ||
+        s_playlistObjectId != objectId || s_playlistTrackCount != trackCount || !s_page) {
       xSemaphoreGive(s_pageMutex);
-      return true;
+      break;
+    }
+    if (s_pageStart == pageStart) {
+      const uint32_t offset = index - s_pageStart;
+      if (offset < s_page->count) {
+        entry = s_page->entries[offset];
+        haveEntry = true;
+      }
+      xSemaphoreGive(s_pageMutex);
+    } else {
+      xSemaphoreGive(s_pageMutex);
+      if (!freshPage) freshPage = s_client.createBrowsePage();
+      if (!freshPage || !s_client.browse(controlUrl, objectId, pageStart, freshPage)) break;
+      if (xSemaphoreTake(s_pageMutex, portMAX_DELAY) != pdTRUE) break;
+      if (s_serverSelected && s_controlUrl == controlUrl &&
+          s_playlistObjectId == objectId && s_playlistTrackCount == trackCount && s_page) {
+        memcpy(s_page, freshPage, sizeof(DlnaBrowsePage));
+        s_pageStart = pageStart;
+        const uint32_t offset = index - s_pageStart;
+        if (offset < s_page->count) {
+          entry = s_page->entries[offset];
+          haveEntry = true;
+        }
+      }
+      xSemaphoreGive(s_pageMutex);
     }
 
-    if (searchUp) index = (index + 1) % s_playlistTrackCount;
-    else index = index ? index - 1 : s_playlistTrackCount - 1;
+    if (haveEntry && dlnaIsPlayableEntry(entry)) {
+      playableTrack = index + 1;
+      result = true;
+      break;
+    }
+    if (searchUp) index = (index + 1) % trackCount;
+    else index = index ? index - 1 : trackCount - 1;
   }
-  xSemaphoreGive(s_pageMutex);
-  return false;
+
+  if (freshPage) s_client.freeBrowsePage(freshPage);
+  xSemaphoreGive(s_browseMutex);
+  return result;
 }
 
 void dlnaMarkTrackPlaying(uint32_t track) {
@@ -380,16 +506,21 @@ bool dlnaGetCachedPlaylistTitleBlocking(uint32_t index, char* title, size_t titl
 }
 
 void dlnaClosePlaylist() {
-  if (s_pageMutex && xSemaphoreTake(s_pageMutex, portMAX_DELAY) != pdTRUE) return;
+  if (!dlnaEnsureMutexes() ||
+      xSemaphoreTake(s_browseMutex, portMAX_DELAY) != pdTRUE) return;
+  if (xSemaphoreTake(s_pageMutex, portMAX_DELAY) != pdTRUE) {
+    xSemaphoreGive(s_browseMutex);
+    return;
+  }
   s_playlistObjectId = "";
   s_playlistTrackCount = 0;
   s_currentTrack = 0;
   s_pageStart = UINT32_MAX;
-  if (s_page) {
-    s_client.freeBrowsePage(s_page);
-    s_page = nullptr;
-  }
-  if (s_pageMutex) xSemaphoreGive(s_pageMutex);
+  DlnaBrowsePage* oldPage = s_page;
+  s_page = nullptr;
+  xSemaphoreGive(s_pageMutex);
+  if (oldPage) s_client.freeBrowsePage(oldPage);
+  xSemaphoreGive(s_browseMutex);
 }
 
 uint32_t dlnaPlaylistTrackCount() {
