@@ -398,6 +398,7 @@ static bool dlnaIsPlayableEntry(const DlnaEntry& entry) {
 }
 
 bool dlnaFindPlayableTrack(uint32_t requestedTrack, uint32_t& playableTrack, bool forceSearchDown) {
+  playableTrack = s_currentTrack;
   if (!dlnaEnsureMutexes() ||
       xSemaphoreTake(s_browseMutex, portMAX_DELAY) != pdTRUE) return false;
 
