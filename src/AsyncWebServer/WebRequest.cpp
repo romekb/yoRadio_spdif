@@ -93,6 +93,11 @@ AsyncWebServerRequest::~AsyncWebServerRequest(){
     free(_tempObject);
   }
 
+  if(_itemBuffer != NULL){
+    free(_itemBuffer);
+    _itemBuffer = NULL;
+  }
+
   if(_tempFile){
     _tempFile.close();
   }
