@@ -35,7 +35,7 @@
   #define ESP_ARDUINO_3 1
 #endif
 
-#define CONFIG_VERSION  7
+#define CONFIG_VERSION  8
 
 enum playMode_e      : uint8_t  { PM_WEB=0, PM_SDCARD=1
 #if defined(USE_DLNA)
@@ -80,6 +80,7 @@ struct theme_t {
   uint16_t playlist[5];
 };
 #define SD_PLAYLIST_DIRTY_FLAG 0x0001
+#define FTP_SPIFFS_FLAG         0x0002
 
 struct config_t
 {
@@ -152,6 +153,7 @@ struct config_t
   char      dlnaServerLocation[192];
   char      dlnaPlaylistObjectId[128];
   uint16_t  dlnaLastTrack;
+  bool      ftpServer;
 };
 static_assert(EEPROM_START + sizeof(config_t) <= EEPROM_SIZE, "config_t exceeds EEPROM storage");
 

@@ -624,8 +624,11 @@ void Display::loop() {
   }
 
   if(millis()-progressTicks >= 500 && 
-    (config.getMode()==PM_SDCARD || config.getMode()==PM_DLNA)  && 
-     player.status() == PLAYING) {
+    (config.getMode()==PM_SDCARD
+#ifdef USE_DLNA
+    || config.getMode()==PM_DLNA
+#endif     
+    ) && player.status() == PLAYING) {
     progressTicks = millis();
     if(_volbar) {
       int32_t curr = player.getFilePos()-player.inBufferFilled()-player.sd_min;

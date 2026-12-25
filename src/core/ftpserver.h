@@ -35,6 +35,11 @@ class SDCardFTPServer {
   WiFiServer _passive{FTP_PASSIVE_PORT};
   WiFiClient _client, _data;
   File _file, _directory;
+  FS* _transferFS = nullptr;
+  bool _virtualRootListing = false;
+  bool _spiffsMetaSent = false;
+  bool _showVirtualParent = false, _virtualParentSent = false;
+  String _spiffsListPath, _spiffsSeen;
   Transfer _transfer = IDLE;
   String _cwd = "/";
   String _pendingPath, _renameFrom;
@@ -57,10 +62,12 @@ class SDCardFTPServer {
   void command(String line);
   void reply(uint16_t code, const String &message);
   String normalizePath(const String &path);
+  bool resolvePath(const String &path, FS* &fs, String &localPath, bool &virtualRoot);
   void startTransfer(Transfer transfer, const String &path, bool append = false);
   void acceptData();
   void transferStep();
   void closeTransfer(bool success);
+  void resumePlaybackStep();
   void listStep();
   void sendListEntry(File &entry);
 };

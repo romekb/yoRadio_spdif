@@ -176,6 +176,10 @@ void Config::_setupVersion(){
       EEPROM.put(getAddr(&store.dlnaLastTrack), store.dlnaLastTrack);
       EEPROM.commit();
       break;
+    case 7:
+      // FTP was previously always enabled; preserve that behavior on upgrade.
+      saveValue(&store.ftpServer, true);
+      break;
     default:
       break;
   }
@@ -295,11 +299,11 @@ void Config::changeMode(int newmode){
     Serial.printf("[DLNA][MODE] restore enqueue result=%u\n", queued ? 1U : 0U);
 #endif
   }
-#endif
 
   if(pir && (getMode()!=PM_DLNA || playlistLength()>0)) {
     player.sendCommand({PR_PLAY, lastStation()});
   }
+#endif
 
   netserver.resetQueue();
   netserver.requestOnChange(GETINDEX, 0);
@@ -722,6 +726,7 @@ void Config::setDefaults() {
   strlcpy(store.weatherlat,"55.7512", 10);
   strlcpy(store.weatherlon,"37.6184", 10);
   strlcpy(store.weatherkey,"", WEATHERKEY_LENGTH);
+  // FTP with SPIFFS is disabled by default; its flag shares the reserved bits.
   store._reserved = 0;
   store.lastSdStation = 0;
   store.sdsnuffle = false;
@@ -759,6 +764,7 @@ void Config::setDefaults() {
   memset(store.dlnaServerLocation, 0, sizeof(store.dlnaServerLocation));
   memset(store.dlnaPlaylistObjectId, 0, sizeof(store.dlnaPlaylistObjectId));
   store.dlnaLastTrack = 1;
+  store.ftpServer = true;
   eepromWrite(EEPROM_START, store);
 }
 
