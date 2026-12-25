@@ -492,6 +492,9 @@ AsyncWebSocketClient::AsyncWebSocketClient(AsyncWebServerRequest *request, Async
   _clientId = _server->_getNextId();
   _status = WS_CONNECTED;
   _pstate = 0;
+  _pheaderLen = 0;
+  _pheaderNeeded = 2;
+  _pheaderReady = false;
   _lastMessageTime = millis();
   _keepAlivePeriod = 0;
   _client->setRxTimeout(0);
@@ -639,15 +642,12 @@ void AsyncWebSocketClient::_onData(void *pbuf, size_t plen){
         _pheader[_pheaderLen++] = *data++;
         --plen;
 
-        if(_pheaderLen == 2){
+        if(_pheaderLen >= 2){
           const uint8_t lengthCode = _pheader[1] & 0x7F;
-          _pheaderNeeded = 2 + (lengthCode == 126 ? 2 : (lengthCode == 127 ? 8 : 0));
-        }
-
-        const uint8_t lengthCode = _pheader[1] & 0x7F;
-        const uint8_t baseHeaderLen = 2 + (lengthCode == 126 ? 2 : (lengthCode == 127 ? 8 : 0));
-        if(_pheaderLen == baseHeaderLen && (_pheader[1] & 0x80)){
-          _pheaderNeeded = baseHeaderLen + 4;
+          const uint8_t baseHeaderLen = 2 + (lengthCode == 126 ? 2 : (lengthCode == 127 ? 8 : 0));
+          _pheaderNeeded = baseHeaderLen;
+          if(_pheaderLen >= baseHeaderLen && (_pheader[1] & 0x80))
+            _pheaderNeeded = baseHeaderLen + 4;
         }
       }
 
@@ -689,6 +689,8 @@ void AsyncWebSocketClient::_onData(void *pbuf, size_t plen){
 
     const size_t remaining = (size_t)(_pinfo.len - _pinfo.index);
     const size_t datalen = (remaining < plen) ? remaining : plen;
+    if(datalen == 0 && remaining > 0)
+      break;
     uint8_t *frameData = (uint8_t*)malloc(datalen + 1);
     if(frameData == NULL){
       close(1011, "out of memory");
