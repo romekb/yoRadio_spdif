@@ -680,8 +680,14 @@ void AsyncWebSocketClient::_onData(void *pbuf, size_t plen){
 
       // The ESP32 is a 32-bit target; reject lengths that cannot be represented
       // by size_t before doing any payload arithmetic.
-      if(_pinfo.len > (uint64_t)(size_t)-1){
-        close(1002, "invalid frame length");
+      if((_pheader[0] & 0x70) != 0 ||
+         (_pinfo.opcode != WS_CONTINUATION && _pinfo.opcode != WS_TEXT &&
+          _pinfo.opcode != WS_BINARY && _pinfo.opcode != WS_DISCONNECT &&
+          _pinfo.opcode != WS_PING && _pinfo.opcode != WS_PONG) ||
+         (_pinfo.opcode >= 8 && (!_pinfo.final || _pinfo.len > 125)) ||
+         (lengthCode == 127 && (_pheader[2] & 0x80)) ||
+         _pinfo.len > (uint64_t)(size_t)-1){
+        close(1002, "invalid frame header");
         _pheaderReady = false;
         break;
       }
@@ -707,6 +713,14 @@ void AsyncWebSocketClient::_onData(void *pbuf, size_t plen){
         frameData[i] ^= _pinfo.mask[(_pinfo.index + i) % 4];
     }
 
+    const bool controlFrame = (_pinfo.opcode >= 8);
+    if(controlFrame && datalen)
+      memcpy(_pcontrol + _pinfo.index, frameData, datalen);
+    uint8_t *payloadData = controlFrame ? _pcontrol : frameData;
+    const size_t payloadLen = controlFrame ? (size_t)_pinfo.len : datalen;
+    if(controlFrame)
+      _pcontrol[payloadLen] = 0;
+
     if((datalen + _pinfo.index) < _pinfo.len){
       _pstate = 1;
 
@@ -718,16 +732,17 @@ void AsyncWebSocketClient::_onData(void *pbuf, size_t plen){
           _pinfo.num += 1;
         }
       }
-      _server->_handleEvent(this, WS_EVT_DATA, (void *)&_pinfo, frameData, datalen);
+      if(!controlFrame)
+        _server->_handleEvent(this, WS_EVT_DATA, (void *)&_pinfo, frameData, datalen);
       _pinfo.index += datalen;
     } else {
       _pstate = 0;
       _pheaderReady = false;
 
       if(_pinfo.opcode == WS_DISCONNECT){
-        if(datalen >= 2){
-          uint16_t reasonCode = (uint16_t)(frameData[0] << 8) + frameData[1];
-          char *reasonString = (char*)(frameData + 2);
+        if(payloadLen >= 2){
+          uint16_t reasonCode = (uint16_t)(payloadData[0] << 8) + payloadData[1];
+          char *reasonString = (char*)(payloadData + 2);
           if(reasonCode > 1001){
             _server->_handleEvent(this, WS_EVT_ERROR, (void *)&reasonCode,
                                   (uint8_t*)reasonString, strlen(reasonString));
@@ -741,14 +756,14 @@ void AsyncWebSocketClient::_onData(void *pbuf, size_t plen){
           _status = WS_DISCONNECTING;
           if(_client)
             _client->ackLater();
-          _queueControl(new AsyncWebSocketControl(WS_DISCONNECT, frameData, datalen));
+          _queueControl(new AsyncWebSocketControl(WS_DISCONNECT, payloadData, payloadLen));
         }
       } else if(_pinfo.opcode == WS_PING){
-        _queueControl(new AsyncWebSocketControl(WS_PONG, frameData, datalen));
+        _queueControl(new AsyncWebSocketControl(WS_PONG, payloadData, payloadLen));
       } else if(_pinfo.opcode == WS_PONG){
-        if(datalen != AWSC_PING_PAYLOAD_LEN ||
-           memcmp(AWSC_PING_PAYLOAD, frameData, AWSC_PING_PAYLOAD_LEN) != 0)
-          _server->_handleEvent(this, WS_EVT_PONG, NULL, frameData, datalen);
+        if(payloadLen != AWSC_PING_PAYLOAD_LEN ||
+           memcmp(AWSC_PING_PAYLOAD, payloadData, AWSC_PING_PAYLOAD_LEN) != 0)
+          _server->_handleEvent(this, WS_EVT_PONG, NULL, payloadData, payloadLen);
       } else if(_pinfo.opcode < 8){
         _server->_handleEvent(this, WS_EVT_DATA, (void *)&_pinfo, frameData, datalen);
       }
