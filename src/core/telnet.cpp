@@ -228,7 +228,7 @@ void Telnet::on_input(const char* str, uint8_t clientId) {
     return;
   }
 #endif
-  if (strcmp(str, "recstart") == 0) {
+  if (strcmp(str, "rec.start") == 0 || strcmp(str, "recstart") == 0) {
     if(network.status != CONNECTED || player.status() != PLAYING) {
       printf(clientId, "REC: no active web stream\n> ");
       return;
@@ -239,7 +239,7 @@ void Telnet::on_input(const char* str, uint8_t clientId) {
     printf(clientId, "%s\n> ", result);
     return;
   }
-  if (strcmp(str, "recstop") == 0) {
+  if (strcmp(str, "rec.stop") == 0 || strcmp(str, "recstop") == 0) {
     recorderStop();
     printf(clientId, "REC stop requested\n> ");
     return;
@@ -356,11 +356,11 @@ void Telnet::on_input(const char* str, uint8_t clientId) {
       player.sendCommand({PR_PLAY, (uint16_t)sb});
       return;
     }
-    #ifdef USE_SD
+    #if defined(USE_SD) || defined(USE_DLNA)
     int mm;
     if (sscanf(str, "mode %d", &mm) == 1 ) {
-      if (mm > 2) mm = 0;
-      if(mm==2)
+      if (mm > 3) mm = 0;
+      if(mm == 3)
         config.changeMode();
       else
         config.changeMode(mm);
