@@ -264,6 +264,9 @@ void Config::changeMode(int newmode){
 
   store.play_mode = static_cast<uint8_t>(targetMode);
   saveValue(&store.play_mode, store.play_mode, true, true);
+#if defined(USE_DLNA)
+  if(targetMode != PM_DLNA) dlnaWorkerStop();
+#endif
   if(targetMode!=PM_WEB) {
     recorderReset();
     recorderWait();
