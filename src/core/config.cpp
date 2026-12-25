@@ -299,11 +299,11 @@ void Config::changeMode(int newmode){
     Serial.printf("[DLNA][MODE] restore enqueue result=%u\n", queued ? 1U : 0U);
 #endif
   }
-#endif
 
   if(pir && (getMode()!=PM_DLNA || playlistLength()>0)) {
     player.sendCommand({PR_PLAY, lastStation()});
   }
+#endif
 
   netserver.resetQueue();
   netserver.requestOnChange(GETINDEX, 0);

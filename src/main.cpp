@@ -168,13 +168,13 @@ void setup() {
 #ifdef DLNA_DEBUG
   Serial.println("[DLNA][BOOT] player output unlocked; setup continuing");
 #endif
-#endif
   if (config.store.smartstart == 1 && config.getMode()!=PM_DLNA) {
     player.sendCommand({PR_PLAY, config.lastStation()});
   }
-  #if CLOCK_TTS_ENABLED
+#endif
+#if CLOCK_TTS_ENABLED
    clock_tts_setup(); // Módosítás: plussz sor. "clock_tts"
-  #endif
+#endif
   pm.on_end_setup();
 }
 
