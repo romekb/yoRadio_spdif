@@ -69,7 +69,8 @@ jobs:
           source "$IDF_PATH/export.sh"
           ./tools/update-components.sh
           ./build.sh -s -i f1a1df9b -t esp32 -b idf-libs -D none
-      - name: Verify archive, config, and required exports
+      - name: Inspect archive, config, and required exports
+        if: always()
         shell: bash
         run: |
           set -euxo pipefail
@@ -78,11 +79,13 @@ jobs:
           mkdir -p output
           cp "$LIB" output/liblwip.a
           cp arduino-lib-builder/sdkconfig output/sdkconfig
-          grep -E '^(CONFIG_LWIP_TCP_RECVMBOX_SIZE=32|CONFIG_LWIP_MAX_ACTIVE_TCP=32|CONFIG_LWIP_TCP_WND_DEFAULT=16384|CONFIG_LWIP_TCP_SND_BUF_DEFAULT=5760|CONFIG_LWIP_TCPIP_CORE_LOCKING=y|CONFIG_LWIP_PPP_SUPPORT=y|CONFIG_LWIP_PPP_NOTIFY_PHASE_SUPPORT=y|CONFIG_LWIP_PPP_PAP_SUPPORT=y)$' output/sdkconfig | sort > output/effective-settings.txt
+          grep -E '^(CONFIG_LWIP_TCP_RECVMBOX_SIZE=32|CONFIG_LWIP_MAX_ACTIVE_TCP=32|CONFIG_LWIP_TCP_WND_DEFAULT=16384|CONFIG_LWIP_TCP_SND_BUF_DEFAULT=5760|CONFIG_LWIP_TCPIP_CORE_LOCKING=y|CONFIG_LWIP_PPP_SUPPORT=y|CONFIG_LWIP_PPP_NOTIFY_PHASE_SUPPORT=y|CONFIG_LWIP_PPP_PAP_SUPPORT=y)$' output/sdkconfig | sort > output/effective-settings.txt || true
+          grep -E '^(CONFIG_LWIP_TCPIP_CORE_LOCKING|CONFIG_LWIP_TCPIP_CORE_LOCKING_INPUT|CONFIG_LWIP_PPP_SUPPORT|CONFIG_LWIP_TCP_RECVMBOX_SIZE|CONFIG_LWIP_MAX_ACTIVE_TCP|CONFIG_LWIP_TCP_WND_DEFAULT|CONFIG_LWIP_TCP_SND_BUF_DEFAULT)' output/sdkconfig > output/lwip-config-lines.txt || true
+          nm -A -g --defined-only output/liblwip.a > output/defined-symbols.txt
+          : > output/missing-symbols.txt
           for sym in lock_tcpip_core netif_alloc_client_data_id pppos_create ppp_set_notify_phase_callback ppp_connect ppp_close ppp_free; do
-            if ! nm -g --defined-only output/liblwip.a | awk '{print $NF}' | grep -qx "$sym"; then
-              echo "Missing required lwIP export: $sym" >&2
-              exit 1
+            if ! awk '{print $NF}' output/defined-symbols.txt | grep -qx "$sym"; then
+              echo "$sym" >> output/missing-symbols.txt
             fi
           done
           ar t output/liblwip.a > output/archive-members.txt
@@ -90,7 +93,16 @@ jobs:
           cp Audio_IDF_MOD/CORE_3.3.3-IDF_ver5.5/ESP32/liblwip.a output/liblwip-large.a
           cp Audio_IDF_MOD/CORE_3.3.3-IDF_ver5.5/ESP32/liblwip.bak output/liblwip-original.a
           du -b output/liblwip*.a > output/archive-sizes.txt
+      - name: Report missing required exports
+        if: always()
+        shell: bash
+        run: |
+          if [ -s output/missing-symbols.txt ]; then
+            cat output/missing-symbols.txt
+            exit 1
+          fi
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: esp32-liblwip-arduino-idf55-corrected
           path: output/
