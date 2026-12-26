@@ -17,6 +17,12 @@ jobs:
           repository: espressif/esp32-arduino-lib-builder
           ref: master
           path: arduino-lib-builder
+      - name: Checkout matching Arduino core sources
+        uses: actions/checkout@v4
+        with:
+          repository: espressif/arduino-esp32
+          ref: idf-release/v5.5
+          path: arduino-lib-builder/components/arduino
       - name: Install builder host dependencies
         run: |
           sudo apt-get update
@@ -53,12 +59,16 @@ jobs:
           PY
       - name: Build libraries with Arduino ESP-IDF builder
         working-directory: arduino-lib-builder
-        env:
-          GITHUB_REPOSITORY_OWNER: espressif
-          AR_SOURCE_BRANCH: idf-release/v5.5
         run: |
           set -euxo pipefail
-          ./build.sh -i f1a1df9b -t esp32 -b idf-libs -D none
+          git clone --recursive --branch release/v5.5 https://github.com/espressif/esp-idf.git esp-idf
+          git -C esp-idf checkout f1a1df9b
+          git -C esp-idf submodule update --init --recursive
+          export IDF_PATH="$PWD/esp-idf"
+          "$IDF_PATH/install.sh" esp32
+          source "$IDF_PATH/export.sh"
+          ./tools/update-components.sh
+          ./build.sh -s -i f1a1df9b -t esp32 -b idf-libs -D none
       - name: Verify archive, config, and required exports
         shell: bash
         run: |
