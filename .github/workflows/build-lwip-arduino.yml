@@ -61,9 +61,9 @@ jobs:
         working-directory: arduino-lib-builder
         run: |
           set -euxo pipefail
-          git clone --recursive --branch release/v5.5 https://github.com/espressif/esp-idf.git esp-idf
+          git clone --branch release/v5.5 https://github.com/espressif/esp-idf.git esp-idf
           git -C esp-idf checkout f1a1df9b
-          git -C esp-idf submodule update --init --recursive
+          git -C esp-idf submodule update --init --recursive --force
           export IDF_PATH="$PWD/esp-idf"
           "$IDF_PATH/install.sh" esp32
           source "$IDF_PATH/export.sh"
