@@ -68,6 +68,8 @@ jobs:
           "$IDF_PATH/install.sh" esp32
           source "$IDF_PATH/export.sh"
           ./tools/update-components.sh
+          mv patches/idf patches/idf.disabled
+          mkdir -p patches/idf
           ./build.sh -s -i f1a1df9b -t esp32 -b idf-libs -D none
       - name: Verify archive, config, and required exports
         shell: bash
