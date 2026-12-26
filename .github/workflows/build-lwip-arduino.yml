@@ -1,0 +1,85 @@
+name: Build Arduino-compatible ESP32 lwIP
+
+on:
+  push:
+    branches:
+      - tmp-lwip-builder-arduino
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout project (reference archives)
+        uses: actions/checkout@v4
+      - name: Checkout Espressif Arduino library builder
+        uses: actions/checkout@v4
+        with:
+          repository: espressif/esp32-arduino-lib-builder
+          ref: master
+          path: arduino-lib-builder
+      - name: Install builder host dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git wget curl jq ninja-build ccache flex bison gperf \
+            libssl-dev libffi-dev libusb-1.0-0 python3 python3-pip python3-venv
+      - name: Apply requested lwIP settings to Arduino builder defaults
+        working-directory: arduino-lib-builder
+        shell: bash
+        run: |
+          set -euxo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("configs/defconfig.common")
+          s = p.read_text()
+          replacements = {
+              "CONFIG_LWIP_TCP_SND_BUF_DEFAULT=5744": "CONFIG_LWIP_TCP_SND_BUF_DEFAULT=5760",
+          }
+          for old, new in replacements.items():
+              if old not in s:
+                  raise SystemExit(f"Expected baseline setting not found: {old}")
+              s = s.replace(old, new, 1)
+          additions = [
+              "CONFIG_LWIP_TCP_WND_DEFAULT=16384",
+              "CONFIG_LWIP_TCP_RECVMBOX_SIZE=32",
+              "CONFIG_LWIP_MAX_ACTIVE_TCP=32",
+              "CONFIG_LWIP_TCPIP_CORE_LOCKING=y",
+          ]
+          for line in additions:
+              key = line.split("=", 1)[0]
+              import re
+              s = re.sub(r"(?m)^" + re.escape(key) + r"=.*\\n?", "", s)
+              s += "\\n" + line + "\\n"
+          p.write_text(s)
+          PY
+      - name: Build libraries with Arduino ESP-IDF builder
+        working-directory: arduino-lib-builder
+        env:
+          AR_SOURCE_BRANCH: idf-release/v5.5
+        run: |
+          set -euxo pipefail
+          ./build.sh -i f1a1df9b -t esp32 -b idf-libs -D none
+      - name: Verify archive, config, and required exports
+        shell: bash
+        run: |
+          set -euxo pipefail
+          LIB="arduino-lib-builder/out/tools/esp32-arduino-libs/esp32/lib/liblwip.a"
+          test -s "$LIB"
+          mkdir -p output
+          cp "$LIB" output/liblwip.a
+          cp arduino-lib-builder/sdkconfig output/sdkconfig
+          grep -E '^(CONFIG_LWIP_TCP_RECVMBOX_SIZE=32|CONFIG_LWIP_MAX_ACTIVE_TCP=32|CONFIG_LWIP_TCP_WND_DEFAULT=16384|CONFIG_LWIP_TCP_SND_BUF_DEFAULT=5760|CONFIG_LWIP_TCPIP_CORE_LOCKING=y|CONFIG_LWIP_PPP_SUPPORT=y|CONFIG_LWIP_PPP_NOTIFY_PHASE_SUPPORT=y|CONFIG_LWIP_PPP_PAP_SUPPORT=y)$' output/sdkconfig | sort > output/effective-settings.txt
+          for sym in lock_tcpip_core netif_alloc_client_data_id pppos_create ppp_set_notify_phase_callback ppp_connect ppp_close ppp_free; do
+            if ! nm -g --defined-only output/liblwip.a | awk '{print $NF}' | grep -qx "$sym"; then
+              echo "Missing required lwIP export: $sym" >&2
+              exit 1
+            fi
+          done
+          ar t output/liblwip.a > output/archive-members.txt
+          sha256sum output/liblwip.a > output/sha256.txt
+          cp Audio_IDF_MOD/CORE_3.3.3-IDF_ver5.5/ESP32/liblwip.a output/liblwip-large.a
+          cp Audio_IDF_MOD/CORE_3.3.3-IDF_ver5.5/ESP32/liblwip.bak output/liblwip-original.a
+          du -b output/liblwip*.a > output/archive-sizes.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: esp32-liblwip-arduino-idf55-corrected
+          path: output/
