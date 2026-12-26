@@ -271,7 +271,7 @@ void irNumber(uint8_t num) {
 }
 
 void irLoop() {
-  static uint32_t reptim;
+  static uint32_t reptim, repskip;
 
   switch (irVolRepeat) {
     case 3: if(reptim && millis()-reptim > 300) {
@@ -301,6 +301,7 @@ void irLoop() {
     if (!irResults.repeat/* && irResults.command!=0*/) {
       irVolRepeat = 0;
     }
+    int32_t step = (player.sd_max - player.sd_min) / 20;
     switch (irVolRepeat) {
       case 1: {
           controlsEvent(display.mode() == STATIONS ? false : true, 0, true);
@@ -311,14 +312,14 @@ void irLoop() {
           break;
         }
       case 3: {
-          int32_t step = (player.sd_max - player.sd_min) / 20;
-          if(player.getFilePos()-player.inBufferFilled() > player.sd_min+step) player.SDSeekTo(-5); 
+          if((++repskip & 1)==0 && player.getFilePos()-player.inBufferFilled() > player.sd_min+step) 
+            player.SDSeekTo(config.getMode()==PM_SDCARD ? -5:-3); 
           reptim = 0; 
           break;
         }
       case 4: {
-          int32_t step = (player.sd_max - player.sd_min) / 20;
-          if(player.getFilePos()-player.inBufferFilled() < player.sd_max-step) player.SDSeekTo(5);  
+          if((++repskip & 1)==0 && player.getFilePos()-player.inBufferFilled() < player.sd_max-step) 
+            player.SDSeekTo(config.getMode()==PM_SDCARD ? 5:3);  
           reptim = 0; 
           break;
         }
@@ -388,6 +389,7 @@ wkup:
                 } else if(config.getMode()!=PM_WEB && player.status() == PLAYING) {
                   irVolRepeat = 3;
                   reptim = millis();
+                  repskip = 0;
                 } else player.prev(); 
                 break; 
               }
@@ -402,6 +404,7 @@ wkup:
                 } else if(config.getMode()!=PM_WEB && player.status() == PLAYING) {
                   irVolRepeat = 4;
                   reptim = millis();
+                  repskip = 0;
                 } else player.next(); 
                 break; 
               }
