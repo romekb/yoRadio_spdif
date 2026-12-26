@@ -17,16 +17,25 @@ jobs:
           target: esp32
           path: build_lwip
           command: idf.py build
-      - name: Inspect archive
+      - name: Compare and package archives
         shell: bash
         run: |
           set -euxo pipefail
-          find build_lwip/build -name 'liblwip.a' -print
-          mkdir -p output
+          mkdir -p output/{new,modified,original}
           cp build_lwip/build/esp-idf/lwip/liblwip.a output/liblwip.a
+          cp Audio_IDF_MOD/CORE_3.3.3-IDF_ver5.5/ESP32/liblwip.a output/liblwip-large.a
+          cp Audio_IDF_MOD/CORE_3.3.3-IDF_ver5.5/ESP32/liblwip.bak output/liblwip-original.a
           cp build_lwip/sdkconfig output/sdkconfig
-          xtensa-esp-elf-ar t output/liblwip.a > output/members.txt
-          xtensa-esp-elf-size output/liblwip.a > output/size.txt
+          ar t output/liblwip.a > output/members-new.txt
+          ar t output/liblwip-large.a > output/members-large.txt
+          ar t output/liblwip-original.a > output/members-original.txt
+          (cd output/new && ar x ../liblwip.a && sha256sum *.o | sort) > output/hashes-new.txt
+          (cd output/modified && ar x ../liblwip-large.a && sha256sum *.o | sort) > output/hashes-large.txt
+          (cd output/original && ar x ../liblwip-original.a && sha256sum *.o | sort) > output/hashes-original.txt
+          diff -u output/hashes-original.txt output/hashes-large.txt > output/original-vs-large.diff || true
+          diff -u output/hashes-original.txt output/hashes-new.txt > output/original-vs-new.diff || true
+          diff -u output/hashes-large.txt output/hashes-new.txt > output/large-vs-new.diff || true
+          du -b output/liblwip*.a > output/archive-sizes.txt
       - uses: actions/upload-artifact@v4
         with:
           name: esp32-liblwip-idf551-reduced
