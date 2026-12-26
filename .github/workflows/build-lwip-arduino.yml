@@ -47,8 +47,8 @@ jobs:
           for line in additions:
               key = line.split("=", 1)[0]
               import re
-              s = re.sub(r"(?m)^" + re.escape(key) + r"=.*\\n?", "", s)
-              s += "\\n" + line + "\\n"
+              s = re.sub(r"(?m)^" + re.escape(key) + r"=.*\n?", "", s)
+              s += "\n" + line + "\n"
           p.write_text(s)
           PY
       - name: Build libraries with Arduino ESP-IDF builder
