@@ -1,0 +1,33 @@
+name: Build ESP32 lwIP archive
+
+on:
+  push:
+    branches:
+      - tmp-lwip-build-3.3.3
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build ESP-IDF lwIP for classic ESP32
+        uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v5.5.1
+          target: esp32
+          path: build_lwip
+          command: idf.py build
+      - name: Inspect archive
+        shell: bash
+        run: |
+          set -euxo pipefail
+          find build_lwip/build -name 'liblwip.a' -print
+          mkdir -p output
+          cp build_lwip/build/esp-idf/lwip/liblwip.a output/liblwip.a
+          cp build_lwip/sdkconfig output/sdkconfig
+          xtensa-esp-elf-ar t output/liblwip.a > output/members.txt
+          xtensa-esp-elf-size output/liblwip.a > output/size.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: esp32-liblwip-idf551-reduced
+          path: output/
