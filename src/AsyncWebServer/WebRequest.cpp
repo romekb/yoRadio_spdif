@@ -13,6 +13,7 @@
 
 #include "./literals.h"
 
+extern void onWebAckTimeout();
 static inline bool isParamChar(char c) {
   return ((c) && ((c) != '{') && ((c) != '[') && ((c) != '&') && ((c) != '='));
 }
@@ -294,6 +295,7 @@ void AsyncWebServerRequest::_onTimeout(uint32_t time) {
   // os_printf("TIMEOUT: %u, state: %s\n", time, _client->stateToString());
   // We do not need to lock the shared pointer here as we do no work after closing the client
   _client->close();
+  onWebAckTimeout();
 }
 
 void AsyncWebServerRequest::onDisconnect(ArDisconnectHandler fn) {

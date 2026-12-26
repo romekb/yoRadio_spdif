@@ -35,7 +35,7 @@ extern "C" {
 
 // If core is not defined, then we are running in Arduino or PIO
 #ifndef CONFIG_ASYNC_TCP_RUNNING_CORE
-#define CONFIG_ASYNC_TCP_RUNNING_CORE -1  // any available core
+#define CONFIG_ASYNC_TCP_RUNNING_CORE 0  // any available core
 #endif
 
 // guard AsyncTCP task with watchdog
@@ -48,7 +48,7 @@ extern "C" {
 #endif
 
 #ifndef CONFIG_ASYNC_TCP_PRIORITY
-#define CONFIG_ASYNC_TCP_PRIORITY 3
+#define CONFIG_ASYNC_TCP_PRIORITY 5
 #endif
 
 #ifndef CONFIG_ASYNC_TCP_QUEUE_SIZE
@@ -56,7 +56,7 @@ extern "C" {
 #endif
 
 #ifndef CONFIG_ASYNC_TCP_MAX_ACK_TIME
-#define CONFIG_ASYNC_TCP_MAX_ACK_TIME 5000
+#define CONFIG_ASYNC_TCP_MAX_ACK_TIME 3000
 #endif
 
 class AsyncClient;

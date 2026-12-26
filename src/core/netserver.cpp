@@ -78,6 +78,11 @@ String updateError() {
   return String(errorBuffer);
 }
 
+void onWebAckTimeout() {
+  WiFi.disconnect();
+//  WiFi.reconnect();
+}
+
 bool NetServer::begin(bool quiet) {
   if(network.status==SDREADY) return true;
   if(!quiet) Serial.print("##[BOOT]#\tnetserver.begin\t");
