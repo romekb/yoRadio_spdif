@@ -1537,12 +1537,22 @@ int8_t AsyncClientImpl::_poll(tcp_pcb *pcb) {
 
   // ACK Timeout
   if (_ack_timeout) {
-    uint32_t since = _ack_since;  // Not quite interlocked with LwIP - safe enough
-    // If timeout is armed and timeout has expired
-    if (since && (now - since) >= _ack_timeout) {
+    uint32_t elapsed = 0;
+    bool timed_out = false;
+    // Read the timer and the current time in the same LwIP context as tcp_sent().
+    with_tcp_core_lock([&]() -> err_t {
+      if (_pcb == pcb && _ack_since) {
+        uint32_t since = _ack_since;
+        elapsed = millis() - since;
+        timed_out = (elapsed >= _ack_timeout);
+      }
+      return ERR_OK;
+    });
+    // Do not call application callbacks while holding the LwIP core lock.
+    if (timed_out) {
       async_tcp_log_d("ack timeout %d", state());
       if (_timeout_cb) {
-        async_tcp_log_elapsed("onTimeout", _timeout_cb(_timeout_cb_arg, _facade, (now - since)));
+        async_tcp_log_elapsed("onTimeout", _timeout_cb(_timeout_cb_arg, _facade, elapsed));
         return ERR_OK;  // do not call poll callback
       }
       // Otherwise fall through to poll
