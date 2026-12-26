@@ -48,7 +48,7 @@ extern "C" {
 #endif
 
 #ifndef CONFIG_ASYNC_TCP_PRIORITY
-#define CONFIG_ASYNC_TCP_PRIORITY 5
+#define CONFIG_ASYNC_TCP_PRIORITY 3
 #endif
 
 #ifndef CONFIG_ASYNC_TCP_QUEUE_SIZE
