@@ -54,6 +54,7 @@ jobs:
       - name: Build libraries with Arduino ESP-IDF builder
         working-directory: arduino-lib-builder
         env:
+          GITHUB_REPOSITORY_OWNER: espressif
           AR_SOURCE_BRANCH: idf-release/v5.5
         run: |
           set -euxo pipefail
