@@ -1,16 +1,16 @@
-Zmodyfikowana wersja projektu yoRadio (eRadio) z: https://github.com/e2002/yoradio <br>
+### Zmodyfikowana wersja projektu yoRadio (eRadio) z: https://github.com/e2002/yoradio <br>
 English version of Readme bellow.
 
 <img src="yoRadio_mis.jpg" width="280" height="200">  <img src="settings.jpg" width="284" height="200">
 
 https://www.youtube.com/watch?v=0B93uhm7WAI<br>https://www.youtube.com/watch?v=uwM8PoyT15s
 
-Nowa wersja oparta na pliku yoRadio_ESP32-S3_N16R8_ILI9488_v0.9.720_V-Tom_v04.2.zip. 
-Działa z wyświetlaczem ST7789 320x240 i 272x76, ILI9341** 320x240, oraz 480x320 ILI9488**, ST7796**, AXS15231B i NV3041A (Guition), LCD ST7920 oraz oled SSD1306/SH1106.
-Obsługiwany jest standardowy układ ESP32 WROVER (lub WROOM + zewnętrzna pamięć PSRAM) lub ESP32-S3. PSRAM wymagany! <b>Dla tej wersji yoRadio zalecana wersja paczki ESP32 dla Arduino to 3.3.3.</b> Poprawka streamów FLAC przygotowana jest dla tej wersji Arduino-ESP32.<br>
+Nowa wersja oparta na pliku yoRadio_ESP32-S3_N16R8_ILI9488_v0.9.720_V-Tom_v04.2.zip. Działa z wyświetlaczem ST7789 320x240 i 272x76, ILI9341** 320x240, oraz 480x320 ILI9488**, ST7796**, AXS15231B i NV3041A (Guition), LCD ST7920 oraz oled SSD1306/SH1106. Obsługiwany jest standardowy układ ESP32 WROVER (lub WROOM + zewnętrzna pamięć PSRAM) lub ESP32-S3. PSRAM wymagany!
+### Dla tej wersji yoRadio zalecana wersja paczki ESP32 dla Arduino to 3.3.3
+Poprawka streamów FLAC przygotowana jest dla tej wersji Arduino-ESP32.<br>
 ** nie testowałem tych modeli TFT ale powinny działać.
 
-Co nowego lub się zmieniło:
+## Co nowego lub się zmieniło:
 - Migracja do nowej wersji AsyncTCP/AsyncWebServer, migracja do Arduino-ESP32 v3.3.3, poprawa stabilności interfejsu www,usunięto niedziałające wsparcie dla VS1053, sporo poprawek błędów.
 - Dodano przewijanie (seek) na plikach z DLNA (jak z SD). Dostępne z www/ir/touchscreen/encoder. Działa dla MP3, WAV i Flac. Nie działa dla plików M4A. Z pilota - długie naciśnięcie następny/poprzedni.
 - Dodano odtwarzanie z serwerów DLNA będących w sieci lokalnej i wyszukiwanych po UPnP. Szczegółowy opis poniżej. Wymagane ponowne wgranie zawartości folderu data/www do SPIFFS, oraz odświeżenie cache przeglądarki.
@@ -25,29 +25,29 @@ Co nowego lub się zmieniło:
 - Dodany plugin monitorowania napięcia baterii (ikona stanu baterii) - w myoptions.h definiuje się pin ADC (#define BATT_MON_PIN) a resztę konfiguruje się w BattMon.h (w folderze plugins).
 - Poprawki kasowania VU metra
 - Dodano wyjście do załączania zewnętrznego wzmacniacza (#define PWR_SWITCH_PIN)
-- Pewniejszy odbiór sygnałów pilora IR - wyłączenie dekodowania HASH (w myoptions.h) oraz "max_skip" ustawiony na 4.
+- Pewniejszy odbiór sygnałów pilota IR - wyłączenie dekodowania HASH (w myoptions.h) oraz "max_skip" ustawiony na 4.
 - Dodany plugin obsługujący diodę led WS2812 (np na płytkach SUPERMINI).
 - Poprawiony VU meter.
 - Długie przyciśnięcie enkodera 1 w stanie STOP wyłącza radio.
 - Dodana obsługa wyświetlaczy 480x272 na chipach NV3041A - Guition JC4827W543.
 - Jak jest włączona opcja "Numbered playlist" to numer stacji jest również wyświetlany na ekranie playera (np 12:RMF FM)
-- W trybie wpisywania numerów z pilota przycisk * kasuje ostatnią cyfrę, a Next/Prew zwieksza i zmniejsza wybrany numer
+- W trybie wpisywania numerów z pilota przycisk * kasuje ostatnią cyfrę, a Next/Prew zwiększa i zmniejsza wybrany numer
 - Fajna animacja wyłączania (wejście w sleep, POWER z pilota, lub długie naciśnięcie touchscreena w trybie STOP)
 - Napisany od nowa driver AXS15231B, poprawki widżetu imienin, trochę poprawek błędów oraz ulepszeń.
 - Poprawione migotanie czasu podczas pobierania czasu z NTP jeśli użyty jest moduł RTC.
 - Odblokowany VU widget na OLED'ach 128x64
 - Funkcja przewijania utworu odtwarzanego z karty SD przy pomocy enkodera 1. Wciśnij enkoder i obróć wciśnięty. Można puścić przycisk, i teraz obracając enkoder przewijamy utwór w przód/tył. Po 5 sekundach bezruchu enkoder wraca do standardowego trybu.
 - Przetestowane na oledach SSD1306/SH1106 128x64. Poprawione ekrany na tych oledach, wyświetlany jest widżet bitrate + parę innych poprawek.
-- Dodane dwa przyciski na pilocie IR. Dedykowany włącz/wyłącz, oraz przycisk MUTE. Należy wgrać ponownie do esp zawartość folderu "data/www" po czym odświerzyć cache przeglądarki. W IR Record powinny być widoczne dodatkowe przyciski. Następnie na nowo trzeba ustawić kody przycisków pilota.
+- Dodane dwa przyciski na pilocie IR. Dedykowany włącz/wyłącz, oraz przycisk MUTE. Należy wgrać ponownie do esp zawartość folderu "data/www" po czym odświeżyć cache przeglądarki. W IR Record powinny być widoczne dodatkowe przyciski. Następnie na nowo trzeba ustawić kody przycisków pilota.
 - Radykalnie poprawiona dokładność zegarka
 - Dodano obsługę wyświetlaczy AXS15231B z pojemnościowym zintegrowanym touchscteenem (moduł GUITION JC3248W535)
 - Lewo/Prawo na touchscreenie podczas odtwarzania z karty SD działa jako przewijanie utworu.
 - Odczyt ID3 tagów (również v1) z plików MP3 na karcie SD
 - W trybie odtwarzania z SD pasek głośności zmienia kolor i staje się w paskiem postępu odtwarzania utworu. Pokazywany jest też czas do końca utworu.
 - Dodano opcje TS_MIRROR_X i TS_MIRROR_Y dla ustalenia prawidłowej orientacji touchscreena.
-- Więcej kontroli przez touchscreen. Klik u góry po lewej lub prawej - poprzednia/nastepna stacja, góra-środek - przełączanie WEB/SD, klik na dole po lewej/prawej - regulacja głośności z repetycją. W trybie playlisty klik prawo-góra daje -1/-10 na liście (-10 po przytrzymaniu), prawo-dół daje +1/+10 na liście (+10 po przytrzymaniu), a klik na lewej połowie ekranu zatwierdza wybór.
-- Dodano możliwość zmiany jasności wyświetlacza z pilota IR i touchscreena. Jak odtwarzanie jest zatrzymane to jasność regulują przyciski głoścości / lewo-prawo na touchscreenie.
-- Zainstalowana wyszukiwarka stacji radiowych - lupka w interfejscie www.
+- Więcej kontroli przez touchscreen. Klik u góry po lewej lub prawej - poprzednia/następna stacja, góra-środek - przełączanie WEB/SD, klik na dole po lewej/prawej - regulacja głośności z repetycją. W trybie playlisty klik prawo-góra daje -1/-10 na liście (-10 po przytrzymaniu), prawo-dół daje +1/+10 na liście (+10 po przytrzymaniu), a klik na lewej połowie ekranu zatwierdza wybór.
+- Dodano możliwość zmiany jasności wyświetlacza z pilota IR i touchscreena. Jak odtwarzanie jest zatrzymane to jasność regulują przyciski głośności / lewo-prawo na touchscreenie.
+- Zainstalowana wyszukiwarka stacji radiowych - lupka w interfejsie www.
 - Jednoczesne działanie wielu scroll'i na ekranie.
 - Brak strony z ustawieniami głośności. Zmiana głośności jest sygnalizowana tylko za pomocą paska głośności i wartości na głównym ekranie odtwarzacza.
 - Tylko przycisk „Play” na pilocie może wybudzić odtwarzacz z trybu uśpienia/wygaszacza ekranu.
@@ -64,9 +64,9 @@ W tym celu używam przełącznika „Touch debug” na stronie ustawień.
 W folderze „data” udostępniam zmodyfikowaną stronę ustawień ze zmienionym opisem przełącznika z „Touch debug” na „SPDIF output”. 
 W pliku „myoptions.h” należy dodać definicję pinu „#define SPDIF_OUT xx” dla zdefiniowania pinu wyjściowego SPDIF. 
 Ten pin można zdefiniować też jako ten sam pin, co pin DATA dla konwertera I2S. 
-Jeżli pozostanie niezdefiniowany lub ustawiony na 255, obsługa SPDIF zostanie wyłączona.
+Jeżeli pozostanie niezdefiniowany lub ustawiony na 255, obsługa SPDIF zostanie wyłączona.
 
-Sprzętoweo wyjście COAXIAL SPDIF jest proste. 
+Sprzętowo wyjście COAXIAL SPDIF jest proste. 
 W przypadku COAX wystarczy wstawić rezystor szeregowy 470 omów między pinem zadeklarowanym jako SPDIF_OUT a gniazdem cinch, które jest wyjściem COAX. 
 Do wyjścia optycznego można użyć nadajnika TOSLINK, takiego jak FCR684214T lub TOTX173, lub dowolnego innego. 
 W niektórych przypadkach wystarczy nawet czerwona dioda LED z rezystorem szeregowym 100 omów.
@@ -74,17 +74,19 @@ W niektórych przypadkach wystarczy nawet czerwona dioda LED z rezystorem szereg
 Załączam mój plik „myoptions.h” w celach referencyjnych dla CYD. Plik myoptions_32.h jest dla IPS ESP32 CYD (https://www.lcdwiki.com/3.2inch_ESP32-32E_Display), a myoptions_35.h dla Guition JC3248W535 <br>
 Używam płytki ESP32 CYD z dodanym układem pamięci PSRAM, przetwornikiem cyfrowo-analogowym PCM5102A i koncentrycznym wyjœciem SPDIF podłączonym do pinu Data przetwornika DAC.
 
-Testy przeprowadzono na radiach internetowych, korzystając ze strumieni AAC i MP3 oraz plików MP3 na karcie SD (testowano stacje MP3 o bitrate do 320 kbps i AAC o bitraate około 200 kbps, oraz OGG-FLAC, OGG-OPUS i OGG-VORBIS).
+Testy przeprowadzono na radiach internetowych, korzystając ze strumieni AAC, MP3, FLAC, OPUS, VORBIS oraz plików MP3/M4A(AAC) na karcie SD oraz serwerze DLNA działającym na NAS'ie z OMV6 z dużą ilością plików MP3 i M4A. Odtwarzanie FLAC z DLNA również było testowane i działa prawidłowo.
 
 ------------------------------------------------------------------------------------------------------
 
-This is modified version of yoRadio (eRadio) project from: https://github.com/e2002/yoradio
+### This is modified version of yoRadio (eRadio) project from: https://github.com/e2002/yoradio
 
 New version based on yoRadio_ESP32-S3_N16R8_ILI9488_v0.9.720_V-Tom_v04.2.zip.
 Tested with ST7789 320x240 and 272x76 displays, AXS15231B and NV3041A 480x320 from Guition modules, ST7920 LCD and oled's SSD1306/SH1106. Should work on ILI9341, ILI9488, ST7796 displays too.
-Standard ESP32 WROVER (or WROOM + External PSRAM) or ESP32-S3 is supported. PSRAM is required especially for AXS15231B display. <b>For this version of yoRadio the recommended version of the ESP32 package for Arduino is 3.3.3.</b> A fix for FLAC streams has been prepared for this version of Arduino-ESP32.
+Standard ESP32 WROVER (or WROOM + External PSRAM) or ESP32-S3 is supported. PSRAM is required.
+### For this version of yoRadio the recommended version of the ESP32 package for Arduino is 3.3.3
+A fix for FLAC streams has been prepared for this version of Arduino-ESP32.
 
-What's new or changed:
+## What's new or changed:
 - Migration to a new version of AsyncTCP/AsyncWebServer, migration to Arduino-ESP32 v3.3.3, improved web interface stability, removed non-functional support for VS1053, many bugfixex.
 - Added seeking functionality for DLNA files (similar to SD card playback). Accessible via web interface, IR remote, touchscreen, or encoder. Works for MP3 and FLAC files; does not work for M4A files. On IR remote - longpress prev/next.
 - Added playback from DLNA servers located on the local network, discovered via UPnP. See the detailed description below. Requires re-uploading the contents of the `data/www` folder to SPIFFS and clearing your browser cache.
@@ -143,7 +145,7 @@ For optical output you can use TOSLINK transmitter like FCR684214T or TOTX173, o
 I provide my "myoptions.h" file for reference for CYD. File myoptions_32.h is for IPS ESP32 CYD (https://www.lcdwiki.com/3.2inch_ESP32-32E_Display), and myoptions_35.h is for Guition JC3248W535 <br> 
 I use CYD module with additional PSRAM chip, PCM5102A DAC and coaxial spdif output connected to Data pin of DAC for common usage.
 
-Tested on internet radio provided AAC and MP3 streams, and on MP3 files on SD card (testing up to 320kbps MP3 stations and about 200kbps AAC and OGG-FLAC, OGG-OPUS & OGG-VORBIS).
+Tested on internet radio provided AAC, MP3, FLAC, OPUS and VORBIS streams, and on MP3/M4A(AAC) files on SD card and DLNA server on OMV6 NAS with many mp3 and m4A files.
 
 
 ## FTP access to the SD card / Dostęp FTP do karty SD
@@ -160,7 +162,7 @@ The firmware provide an FTP server for the SD card. It uses the existing `SDMana
 #define FTP_PASSIVE_PORT 50009
 ```
 
-FTP is enabled by default when SD support is compiled in. Set `FTP_SERVER_ENABLED false` to disable it. Default username and password are "yoradio". If `FTP_SERVER_ENABLED` is not defined, the default is enabled. The FTP control server starts whenever Wi-Fi is connected, regardless of SD-card availability. The firmware attempts to mount the SD card only when a client opens a new FTP control session and the card is not already mounted. If mounting fails, the FTP session remains available, but file and directory operations return `550 No media`; the next new FTP session can trigger another mount attempt. A pending mount waits until audio playback has stopped.
+FTP is enabled by default when SD support is compiled in. Set `FTP_SERVER_ENABLED false` to disable it. You can enable/disable FTP in Settings page on WWW interface. Default username and password are "yoradio". If `FTP_SERVER_ENABLED` is not defined, the default is enabled. The FTP control server starts whenever Wi-Fi is connected, regardless of SD-card availability. The firmware attempts to mount the SD card only when a client opens a new FTP control session and the card is not already mounted. If mounting fails, the FTP session remains available, but file and directory operations return `550 No media`; the next new FTP session can trigger another mount attempt. A pending mount waits until audio playback has stopped.
 
 Connect using the ESP32 IP address, port 21, the configured username/password, and **passive (PASV) mode**. The passive data port is fixed at 50009; allow TCP ports 21 and 50009 on the local network/firewall. Supported operations include directory listing, changing directory, download (`RETR`), upload/overwrite (`STOR`), append/resume upload (`APPE`), create/remove directory (`MKD`/`RMD`), delete (`DELE`), rename (`RNFR`/`RNTO`), and file size (`SIZE`).
 
