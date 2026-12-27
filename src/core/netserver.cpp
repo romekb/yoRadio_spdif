@@ -529,6 +529,7 @@ void handleUpload(AsyncWebServerRequest *request, String filename, size_t index,
       player.sendCommand({PR_STOP, 0});
       display.putRequest(NEWMODE, UPDATING);
       Update.onProgress(updateProgress);
+      while(display.mode() != UPDATING) delay(1);
       if (!Update.begin(UPDATE_SIZE_UNKNOWN, target)) {
         Update.printError(Serial);
         request->send(200, "text/html", updateError());
