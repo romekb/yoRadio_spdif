@@ -181,6 +181,7 @@ class VuWidget: public Widget {
     using Widget::init;
     void init(WidgetConfig wconf, VUBandsConfig bands, uint16_t vumaxcolor, uint16_t vumidcolor, uint16_t vumincolor, uint16_t bgcolor);
     void loop();
+    void resetLabels() { _labelsDrawn = false; }
   protected:
     #if !defined(DSP_LCD) //&& !defined(DSP_OLED)
       Canvas *_canvas;

@@ -412,6 +412,7 @@ void Display::_swichMode(displayMode_e newmode) {
 #endif    
     config.isScreensaver = false;
     config.setDspOn(config.store.dspon, false);
+    if (_vuwidget) _vuwidget->resetLabels();
     _pager->setPage( pages[PG_PLAYER]);
     pm.on_display_player();
   }
@@ -605,8 +606,8 @@ void Display::loop() {
           break;
         }
         case DSPRSSI: if(_rssi){ _setRSSI(request.payload); } if (_heapbar && config.store.audioinfo) _heapbar->setValue(player.isRunning()?player.inBufferFilled():0); break;
-        case PSTART: _layoutChange(true);   break;
-        case PSTOP:   _volume(); _layoutChange(false);  break;
+        case PSTART: _layoutChange(player.isRunning()); break;
+        case PSTOP:  _volume(); _layoutChange(player.isRunning()); break;
         case DSP_START: _start();  break;
         case NEWIP: {
           #ifndef HIDE_IP
