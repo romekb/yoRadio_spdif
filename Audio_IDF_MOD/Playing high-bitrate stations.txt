@@ -1,0 +1,52 @@
+If you have problems playing high-bitrate stations:
+
+Source: https://4pda.to/forum/index.php?showtopic=1010378&st=16700#entry132067099
+
+I've been trying for a long time to figure out why some internet radio stations play with interruptions and constant stuttering.
+My goal was to achieve clean, noise-free audio playback. For example:
+"Iskatel 320 aac" http://iskatel.hosting…u:8015/iskatel-320.aac
+on E-radio using ESP32-Wrover + VS1053B / I2S.
+
+I experimented with this for weeks and finally found the solution!
+It worked smoothly, without interference or stuttering, both on Wrover and even on Wroom modules.
+The problem is not with a poor internet connection, but with the Arduino libraries.
+
+Here’s a bit of background:
+
+
+yoRadio is compiled on Arduino, and Arduino itself uses a precompiled version of ESP-IDF (https://github.com/espressif/esp-idf) along with many libraries.
+When you compile ESP-IDF yourself, you can configure everything, but Arduino always uses the default configuration and there is no way to change or fix it directly.
+
+I found a good solution on https://github.com/sch…Better_WiFi_throughput.
+The issue with the internet connection was caused by the maximum number of TCP connections set by the LWIP library in the ESP-IDF SDK.
+
+So, I recompiled ESP-IDF with new LWIP parameters:
+
+CONFIG_LWIP_MAX_ACTIVE_TCP=512
+CONFIG_LWIP_MAX_LISTENING_TCP=512
+CONFIG_LWIP_TCP_SND_BUF_DEFAULT=8192
+CONFIG_LWIP_TCP_WND_DEFAULT=32768
+CONFIG_LWIP_TCP_RECVMBOX_SIZE=32
+CONFIG_LWIP_TCP_QUEUE_OOSEQ=y
+
+to get a new liblwip.a library, which I then replaced in Arduino, overwriting the old one for the 2.0.X core.
+
+How to replace the liblwip library:
+
+	For ESP32 modules:
+Copy the liblwip.a file to the following folder:
+C:\Users\user\AppData\Local\arduino15\packages\esp32\tools\esp32-arduino-libs\idf-release_v5.5-f1a1df9b-v3\esp32\lib\
+
+	For ESP32-S3 modules:
+Copy the liblwip.a and libesp_netif.a files to the following folder:
+C:\Users\user\AppData\Local\arduino15\packages\esp32\tools\esp32-arduino-libs\idf-release_v5.5-f1a1df9b-v3\esp32s3\lib\
+
+Obviously, replace "user" with your own Windows username.
+(In this directory, there should already be an old files. Overwrite it with the new one.)
+
+	Restart Arduino.
+
+	Recompile your E-radio project as usual, and upload it to your ESP32.
+
+
+(Note: The "idf-release_v5.5-f1a1df9b-v3" directory name may vary in your setup.)
