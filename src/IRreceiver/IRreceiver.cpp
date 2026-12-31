@@ -166,13 +166,9 @@ bool decodeRC5Frame(const uint16_t *duration, uint16_t count,
   // from RC5X: 1 = RC5, 0 = RC5X.
   if ((raw & 0x2000U) == 0) return false;
   const bool rc5x = (raw & 0x1000U) == 0;
-  const uint16_t data = raw & 0x0FFFU;
-
   result->decode_type = rc5x ? IRdecode_type_t::RC5X : IRdecode_type_t::RC5;
-  result->value = rc5x ? (0x1000U | data) : data;
+  result->value = raw & ~0x0800U;
   result->bits = rc5x ? 13 : 12;
-  result->address = (data >> 6) & 0x1F;
-  result->command = (data & 0x3F) | (rc5x ? 0x40 : 0);
   return true;
 }
 }  // namespace
