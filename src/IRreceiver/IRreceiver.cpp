@@ -138,7 +138,9 @@ bool decodeRC5Frame(const uint16_t *duration, uint16_t count,
   }
 
   // The initial idle SPACE is not present in the RMT capture. Insert it to
-  // restore the phase of the first Manchester pair.
+  // restore the phase of the first Manchester pair. PulseKit trims any excess
+  // tail after insertion, so retain at most the first 27 captured half-bits.
+  if (used > FRAME_HALVES - 1) used = FRAME_HALVES - 1;
   if (used + 2 < FRAME_HALVES) return false;
   for (uint8_t i = used; i > 0; --i) halves[i] = halves[i - 1];
   halves[0] = false;
