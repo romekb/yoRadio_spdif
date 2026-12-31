@@ -311,16 +311,7 @@ void irLoop() {
         if(config.ircodes.irVals[target][j]==irResults.value){
           // Repeated frames maintain hold/search state, but must not execute
           // the button action again.
-          if (irResults.repeat) {
-            if (target == IR_PREV) {
-              irVolRepeat = 3;
-              reptim = millis();
-            } else if (target == IR_NEXT) {
-              irVolRepeat = 4;
-              reptim = millis();
-            }
-            return;
-          }
+          if (irResults.repeat) return;
           //if (network.status != CONNECTED && network.status!=SDREADY && (target!=IR_AST || target!=IR_PWR)) return;
           //if((target!=IR_AST || target!=IR_PWR) && display.mode()==LOST) return;
           if (display.mode() == SCREENSAVER || display.mode() == SCREENBLANK) {
