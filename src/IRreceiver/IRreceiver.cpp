@@ -248,10 +248,10 @@ void IRrecv::receiveTask(void *arg) {
       uint32_t b = (static_cast<uint64_t>(s[i].duration1) * 1000000 +
                     RX_HZ / 2) / RX_HZ;
       if (a && frame.count < MAX_FRAME_DURATIONS) {
-        frame.duration[frame.count] = std::min<uint32_t>(a, 65535);
+        frame.duration[frame.count++] = std::min<uint32_t>(a, 65535);
       }
       if (b && frame.count < MAX_FRAME_DURATIONS) {
-        frame.duration[frame.count] = std::min<uint32_t>(b, 65535);
+        frame.duration[frame.count++] = std::min<uint32_t>(b, 65535);
       }
     }
     if (frame.count) xQueueSend(self->queue_, &frame, 0);
