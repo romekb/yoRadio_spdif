@@ -112,6 +112,83 @@ bool manchester(const uint16_t *d, uint16_t n, uint16_t p,
   }
   return bits >= 12;
 }
+
+bool decodeRC5Frame(const uint16_t *duration, const uint8_t *level,
+                    uint16_t count, decode_results *result) {
+  constexpr uint16_t HALF_BIT_US = 889;
+  constexpr int16_t MARK_EXCESS_US = 50;
+  constexpr uint8_t TOLERANCE_PERCENT = 25;
+  constexpr uint8_t FRAME_HALVES = 27;  // Start mark + field + 12 data bits.
+
+  // A capture can start before or after the first RC5 transition. Try each
+  // MARK run as the beginning of the first start-bit half.
+  for (uint16_t first = 0; first < count; ++first) {
+    if (level[first] == 0) continue;
+    if (first && level[first - 1] != 0) continue;
+
+    uint8_t halves[FRAME_HALVES];
+    uint16_t used = 0;
+    bool validTiming = true;
+
+    for (uint16_t i = first; i < count && used < FRAME_HALVES; ++i) {
+      const bool isMark = level[i] != 0;
+      const int32_t correction = isMark ? MARK_EXCESS_US : -MARK_EXCESS_US;
+      uint8_t halfCount = 0;
+
+      // Manchester RC5 can merge at most two equal adjacent half-bits into
+      // one physical pulse. Prefer 2T before 1T, just like getRClevel().
+      for (int8_t units = 2; units >= 1; --units) {
+        const int32_t expected = units * HALF_BIT_US + correction;
+        const int32_t error = static_cast<int32_t>(duration[i]) - expected;
+        if (abs(error) * 100 <= expected * TOLERANCE_PERCENT) {
+          halfCount = units;
+          break;
+        }
+      }
+      if (!halfCount || used + halfCount > FRAME_HALVES) {
+        validTiming = false;
+        break;
+      }
+
+      for (uint8_t k = 0; k < halfCount; ++k)
+        halves[used++] = isMark ? 1 : 0;
+    }
+
+    if (!validTiming || used != FRAME_HALVES) continue;
+
+    // The first start bit is transmitted as SPACE/MARK. The leading SPACE
+    // is the idle interval before the capture, so only its MARK half remains.
+    if (halves[0] != 1) continue;
+
+    // The second start bit is the RC5 field bit:
+    // SPACE/MARK = RC5 (field 1); MARK/SPACE = RC5X (field 0).
+    const bool rc5x = halves[1] == 1 && halves[2] == 0;
+    if (!rc5x && !(halves[1] == 0 && halves[2] == 1)) continue;
+
+    uint16_t data = 0;
+    bool validManchester = true;
+    for (uint8_t bit = 0; bit < 12; ++bit) {
+      const uint8_t a = halves[3 + bit * 2];
+      const uint8_t b = halves[4 + bit * 2];
+      if (a == b) {
+        validManchester = false;
+        break;
+      }
+      data = (data << 1) | ((!a && b) ? 1 : 0);
+    }
+    if (!validManchester) continue;
+
+    // Preserve IRremoteESP8266's public value layout:
+    // RC5 = 12 data bits; RC5X = field bit followed by 12 data bits.
+    result->decode_type = rc5x ? IRdecode_type_t::RC5X : IRdecode_type_t::RC5;
+    result->value = rc5x ? (0x1000U | data) : data;
+    result->bits = rc5x ? 13 : 12;
+    result->address = (data >> 6) & 0x1F;
+    result->command = (data & 0x3F) | (rc5x ? 0x40 : 0);
+    return true;
+  }
+  return false;
+}
 }  // namespace
 
 IRrecv::IRrecv(uint16_t pin, uint16_t max_symbols, uint32_t timeout_us)
@@ -422,65 +499,9 @@ bool IRrecv::decodeFrame(const Frame &f, decode_results *r) {
       manchester(d, n, p, 444, 21, v, bits)) {
     r->decode_type = IRdecode_type_t::RC6; r->value = v; r->bits = bits; return true;
   }
-  // RC5 / RC5X. RMT starts on a mark, but a capture can begin part-way
-  // through a repeated transmission. Search every possible mark boundary for
-  // the distinctive start/field sequence instead of assuming offset zero.
-  {
-    for (uint16_t first = 0; first < n; ++first) {
-      // RMT supplies the actual level for each duration. Do not infer MARK /
-      // SPACE from the duration index: a capture may start at either level.
-      if (f.level[first] == 0) continue;
-      uint8_t levels[32];
-      uint16_t used = 0;
-      bool timingValid = true;
-      for (uint16_t i = first; i < n && used < 27; ++i) {
-        const bool isMark = f.level[i] != 0;
-        const int32_t correction = isMark ? MARK_EXCESS : -MARK_EXCESS;
-        uint16_t units = 0;
-        for (uint16_t u = 3; u > 0; --u) {
-          const int32_t expected = static_cast<int32_t>(u * 889) + correction;
-          const int32_t delta = static_cast<int32_t>(d[i]) - expected;
-          if (abs(delta) * 100 <= expected * 25) {
-            units = u;
-            break;
-          }
-        }
-        if (!units) {
-          timingValid = false;
-          break;
-        }
-        for (uint16_t j = 0; j < units && used < 27; ++j)
-          levels[used++] = isMark ? 1 : 0;
-      }
-      if (!timingValid || used < 27) continue;
+  // RC5 / RC5X.
+  if (decodeRC5Frame(d, f.level, n, r)) return true;
 
-      // The first captured half is the MARK half of start bit #1.
-      // Field=1 is RC5; field=0 is RC5X and supplies command bit 6.
-      if (levels[0] != 1) continue;
-      const bool rc5x = levels[1] == 1 && levels[2] == 0;
-      if (!rc5x && !(levels[1] == 0 && levels[2] == 1)) continue;
-
-      uint16_t data = 0;
-      bool valid = true;
-      for (uint8_t bit = 0; bit < 12; ++bit) {
-        const bool a = levels[3 + bit * 2];
-        const bool b = levels[4 + bit * 2];
-        if (a == b) {
-          valid = false;
-          break;
-        }
-        data = (data << 1) | (!a && b);
-      }
-      if (!valid) continue;
-
-      r->decode_type = rc5x ? IRdecode_type_t::RC5X : IRdecode_type_t::RC5;
-      r->value = rc5x ? (0x1000U | data) : data;
-      r->bits = rc5x ? 13 : 12;
-      r->address = (data >> 6) & 0x1F;
-      r->command = (data & 0x3F) | (rc5x ? 0x40 : 0);
-      return true;
-    }
-  }
   return false;
 }
 
