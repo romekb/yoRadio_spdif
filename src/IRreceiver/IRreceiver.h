@@ -35,6 +35,7 @@ class IRrecv {
 
  private:
   struct Frame {
+    uint32_t timestamp_ms;
     uint16_t count;
     uint16_t duration[512];
   };
