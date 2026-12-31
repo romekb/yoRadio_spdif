@@ -252,10 +252,9 @@ static void USE_IRAM_ATTR gpio_intr() {
   // @see https://github.com/espressif/arduino-esp32/blob/6b0114366baf986c155e8173ab7c22bc0c5fcedc/cores/esp32/esp32-hal-timer.c#L176-L178
   timer->dev->config.alarm_en = 1;
 #elif defined(_ESP32_ARDUINO_CORE_V3PLUS)
-  // For ESP32 core version 3.x, replace `timerAlarmEnable`
+  // The repeating alarm is configured once in enableIRIn().
+  // Resetting the counter restarts the timeout after each GPIO edge.
   timerWrite(timer, 0);
-  uint64_t alarm_value = 50000;  // Example value (50ms)
-  timerAlarm(timer, alarm_value, false, 0);
 #else  // !_ESP32_ARDUINO_CORE_V3PLUS
   timerWrite(timer, 0);
   timerAlarmEnable(timer);
@@ -386,10 +385,11 @@ void IRrecv::enableIRIn(const bool pullup) {
   }
 #endif  // DEBUG
   assert(timer != NULL);  // Check we actually got the timer.
-  // Set the timer so it only fires once, and set its trigger in microseconds.
+  // Configure the ESP32 core 3.x timer as a repeating 50ms timeout.
 #if defined(_ESP32_ARDUINO_CORE_V3PLUS)
   timerWrite(timer, 0);  // Reset the timer for ESP32 core version 3.x
   timerAttachInterrupt(timer, &read_timeout);
+  timerAlarm(timer, 50000, true, 0);  // Auto-reload; GPIO ISR only resets the counter.
 #else  // _ESP32_ARDUINO_CORE_V3PLUS
   timerAlarmWrite(timer, MS_TO_USEC(params.timeout), ONCE);
   // Note: Interrupt needs to be attached before it can be enabled or disabled.
