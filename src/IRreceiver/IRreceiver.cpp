@@ -228,19 +228,27 @@ bool IRrecv::decode(decode_results *results) {
     last_nec_repeat_ms_ = 0;
   }
 
-  // Compare complete frames using their original values, then expose every
-  // confirmed repeat with the same marker regardless of protocol.
+  // Full-frame protocols may send one extra frame after a short tap.
+  // Ignore the first duplicate and confirm a hold on the second one.
   const bool repeated = last_frame_type_ == results->decode_type &&
       last_frame_value_ == results->value &&
       now - last_frame_ms_ <= 300;
   last_frame_type_ = results->decode_type;
   last_frame_value_ = results->value;
   last_frame_ms_ = now;
-  if (repeated) {
-    results->value = REPEAT_VALUE;
-    results->bits = 0;
-    results->repeat = true;
+  if (!repeated) {
+    frame_repeat_count_ = 0;
+    last_frame_repeat_ms_ = 0;
+    return true;
   }
+
+  if (now - last_frame_repeat_ms_ > 300) frame_repeat_count_ = 0;
+  last_frame_repeat_ms_ = now;
+  if (frame_repeat_count_++ == 0) return false;
+
+  results->value = REPEAT_VALUE;
+  results->bits = 0;
+  results->repeat = true;
   return true;
 }
 
