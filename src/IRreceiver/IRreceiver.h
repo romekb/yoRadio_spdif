@@ -30,6 +30,7 @@ class IRrecv {
   bool enableIRIn(bool pullup = false);
   void disableIRIn();
   bool decode(decode_results *results);
+  void setTolerance(uint8_t percent);
   uint16_t getBufSize() const { return max_symbols_; }
   bool isEnabled() const { return enabled_; }
 
