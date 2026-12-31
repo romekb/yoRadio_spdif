@@ -10,20 +10,21 @@
 
 namespace {
 constexpr uint32_t RX_HZ = 320000;  // 3.125 us/tick; compatible RMT divider.
-constexpr uint16_t TOL = 28;
+uint8_t activeTolerance = 28;
 constexpr uint16_t MARK_EXCESS = 50;
 constexpr uint16_t MAX_DUR = 32767;
 constexpr uint16_t MAX_FRAME_DURATIONS = 512;
 
-bool match(uint32_t got, uint32_t want, uint8_t tol = TOL) {
+bool match(uint32_t got, uint32_t want, uint8_t tol = 0) {
   if (!got || !want) return false;
+  if (!tol) tol = activeTolerance;
   uint32_t delta = got > want ? got - want : want - got;
   return delta * 100 <= want * tol;
 }
-bool mark(uint32_t got, uint32_t want, uint8_t tol = TOL) {
+bool mark(uint32_t got, uint32_t want, uint8_t tol = 0) {
   return match(got + MARK_EXCESS, want, tol);
 }
-bool space(uint32_t got, uint32_t want, uint8_t tol = TOL) {
+bool space(uint32_t got, uint32_t want, uint8_t tol = 0) {
   return match(got > MARK_EXCESS ? got - MARK_EXCESS : got, want, tol);
 }
 uint64_t maskBits(uint16_t n) {
@@ -177,6 +178,10 @@ IRrecv::IRrecv(uint16_t pin, uint16_t max_symbols, uint32_t timeout_us)
     : pin_(pin), max_symbols_(std::min<uint16_t>(max_symbols, 256)),
       timeout_us_(std::min<uint32_t>(timeout_us, 90000)) {}
 IRrecv::~IRrecv() { disableIRIn(); }
+
+void IRrecv::setTolerance(uint8_t percent) {
+  activeTolerance = std::max<uint8_t>(1, std::min<uint8_t>(percent, 100));
+}
 
 bool IRrecv::enableIRIn(bool pullup) {
   if (enabled_) return true;
