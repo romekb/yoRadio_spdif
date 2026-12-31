@@ -52,16 +52,17 @@ bool pulseDistance(const uint16_t *d, uint16_t n, uint16_t &p,
 }
 bool necFrame(const uint16_t *d, uint16_t n, uint16_t &p,
               uint16_t bits, uint64_t &v, bool repeatOK = false) {
-  if (p + 3 > n || !mark(d[p++], 9000) || !space(d[p], 4500)) {
-    if (!repeatOK || p + 2 > n) return false;
-    --p;
-    if (!mark(d[p++], 9000) || !space(d[p++], 2250) ||
-        !mark(d[p++], 560)) return false;
+  if (p + 2 <= n && mark(d[p], 9000) && space(d[p + 1], 4500)) {
+    p += 2;
+    return pulseDistance(d, n, p, bits, 0, 0, 560, 1690, 560, v);
+  }
+  if (repeatOK && p + 3 <= n && mark(d[p], 9000) &&
+      space(d[p + 1], 2250) && mark(d[p + 2], 560)) {
+    p += 3;
     v = UINT64_MAX;
     return true;
   }
-  ++p;
-  return pulseDistance(d, n, p, bits, 0, 0, 560, 1690, 560, v);
+  return false;
 }
 bool validNec32(uint64_t v) {
   uint8_t cmd = (v >> 8) & 0xFF;
@@ -243,10 +244,12 @@ bool IRrecv::decodeFrame(const Frame &f, decode_results *r) {
   if (necFrame(d, n, p, 32, v, true)) {
     if (v == UINT64_MAX) {
       r->decode_type = IRdecode_type_t::NEC;
-      r->value = UINT64_MAX; r->repeat = true; return true;
+      r->value = last_nec_value_; r->repeat = true;
+      return last_nec_value_ != 0;
     }
     if (validNec32(v)) {
       r->decode_type = IRdecode_type_t::NEC; r->value = v; r->bits = 32;
+      last_nec_value_ = v;
       r->command = reverseBits64((v >> 8) & 0xFF, 8);
       uint8_t a = v >> 24, ai = v >> 16;
       r->address = a == static_cast<uint8_t>(ai ^ 0xFF)
