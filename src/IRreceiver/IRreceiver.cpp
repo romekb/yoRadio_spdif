@@ -208,12 +208,21 @@ bool IRrecv::decode(decode_results *results) {
   *results = decode_results{};
   if (!decodeFrame(frame, results)) return false;
 
-  // Full-frame protocols repeat the complete command instead of sending
-  // a dedicated repeat frame. Normalize both forms to the same semantics.
+  // A single NEC repeat frame can arrive immediately after a short tap.
+  // Confirm a hold only after a second consecutive NEC repeat frame.
   const uint32_t now = millis();
   if (results->repeat) {
+    if (results->decode_type == IRdecode_type_t::NEC) {
+      if (now - last_nec_repeat_ms_ > 180) nec_repeat_count_ = 0;
+      last_nec_repeat_ms_ = now;
+      if (nec_repeat_count_++ == 0) return false;
+    }
     last_frame_ms_ = now;
     return true;
+  }
+  if (results->decode_type == IRdecode_type_t::NEC) {
+    nec_repeat_count_ = 0;
+    last_nec_repeat_ms_ = 0;
   }
   if (last_frame_type_ == results->decode_type &&
       last_frame_value_ == results->value &&
