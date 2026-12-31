@@ -184,8 +184,14 @@ void IRrecv::receiveTask(void *arg) {
                     RX_HZ / 2) / RX_HZ;
       uint32_t b = (static_cast<uint64_t>(s[i].duration1) * 1000000 +
                     RX_HZ / 2) / RX_HZ;
-      if (a) frame.duration[frame.count++] = std::min<uint32_t>(a, 65535);
-      if (b) frame.duration[frame.count++] = std::min<uint32_t>(b, 65535);
+      if (a && frame.count < MAX_FRAME_DURATIONS) {
+        frame.duration[frame.count] = std::min<uint32_t>(a, 65535);
+        frame.level[frame.count++] = s[i].level0;
+      }
+      if (b && frame.count < MAX_FRAME_DURATIONS) {
+        frame.duration[frame.count] = std::min<uint32_t>(b, 65535);
+        frame.level[frame.count++] = s[i].level1;
+      }
     }
     if (frame.count) xQueueSend(self->queue_, &frame, 0);
     self->capture_ready_ = false;
@@ -420,12 +426,15 @@ bool IRrecv::decodeFrame(const Frame &f, decode_results *r) {
   // through a repeated transmission. Search every possible mark boundary for
   // the distinctive start/field sequence instead of assuming offset zero.
   {
-    for (uint16_t first = 0; first < n; first += 2) {
+    for (uint16_t first = 0; first < n; ++first) {
+      // RMT supplies the actual level for each duration. Do not infer MARK /
+      // SPACE from the duration index: a capture may start at either level.
+      if (f.level[first] == 0) continue;
       uint8_t levels[32];
       uint16_t used = 0;
       bool timingValid = true;
       for (uint16_t i = first; i < n && used < 27; ++i) {
-        const bool isMark = ((i - first) & 1) == 0;
+        const bool isMark = f.level[i] != 0;
         const int32_t correction = isMark ? MARK_EXCESS : -MARK_EXCESS;
         uint16_t units = 0;
         for (uint16_t u = 3; u > 0; --u) {
