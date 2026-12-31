@@ -54,6 +54,8 @@ class IRrecv {
   uint64_t last_nec_value_ = 0;
   uint8_t nec_repeat_count_ = 0;
   uint32_t last_nec_repeat_ms_ = 0;
+  uint8_t frame_repeat_count_ = 0;
+  uint32_t last_frame_repeat_ms_ = 0;
   IRdecode_type_t last_frame_type_ = IRdecode_type_t::UNKNOWN;
   uint64_t last_frame_value_ = 0;
   uint32_t last_frame_ms_ = 0;
