@@ -415,11 +415,12 @@ bool IRrecv::decodeFrame(const Frame &f, decode_results *r) {
       manchester(d, n, p, 444, 21, v, bits)) {
     r->decode_type = IRdecode_type_t::RC6; r->value = v; r->bits = bits; return true;
   }
-  // RC5 is a 14-bit biphase frame with a 889 us half-bit.
+  // RC5: two start bits followed by 12 data bits, Manchester encoded.
   p = 0;
-  if (manchester(d, n, p, 889, 14, v, bits)) {
+  if (manchester(d, n, p, 889, 14, v, bits) &&
+      bits == 14 && ((v >> 12) & 0x3) == 0x1) {
     r->decode_type = IRdecode_type_t::RC5;
-    r->value = (v >> 2) & 0xFFF; r->bits = 12;
+    r->value = v & 0xFFF; r->bits = 12;
     r->address = (r->value >> 6) & 0x1F; r->command = r->value & 0x3F; return true;
   }
   return false;
