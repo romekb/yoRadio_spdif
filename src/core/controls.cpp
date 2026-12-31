@@ -63,21 +63,9 @@ constexpr uint8_t nrOfButtons = sizeof(button) / sizeof(button[0]);
 #endif  
 
 #if IR_PIN!=255
-#include <assert.h>
-
-#include "../IRremoteESP8266/IRrecv.h"
-#include "../IRremoteESP8266/IRremoteESP8266.h"
-//#include "../IRremoteESP8266/IRac.h"
-//#include "../IRremoteESP8266/IRtext.h"
-#include "../IRremoteESP8266/IRutils.h"
+#include "../IRreceiver/IRreceiver.h"
 uint8_t irVolRepeat = 0;
-//const uint16_t kCaptureBufferSize = 1024;
-const uint16_t kMinUnknownSize = 12;
-#define LEGACY_TIMING_INFO false
-#ifndef IR_REC_PARAMS
- #define IR_REC_PARAMS  4,100		// default max_skip & noise_floor parameters for IR decode routine
-#endif
-IRrecv irrecv(IR_PIN, IR_BUFSIZE, IR_TIMEOUT, true);
+IRrecv irrecv(IR_PIN, IR_BUFSIZE, IR_TIMEOUT * 1000UL);
 decode_results irResults;
 #endif
 
@@ -135,13 +123,7 @@ void initControls() {
   touchscreen.init(display.width(), display.height());
 #endif
 #if IR_PIN!=255
-  pinMode(IR_PIN, INPUT_PULLUP);
-  assert(irutils::lowLevelSanityCheck() == 0);
-#if DECODE_HASH
-  irrecv.setUnknownThreshold(kMinUnknownSize);
-#endif  // DECODE_HASH
-  irrecv.setTolerance(config.store.irtlp);
-  irrecv.enableIRIn(true);      // enable pullup on IRIN
+  irrecv.enableIRIn(true);      // enable RMT receiver and pullup on IRIN
 #endif // IR_PIN!=255
 }
 
@@ -288,13 +270,13 @@ void irLoop() {
             break;
   }
 
-  if (irrecv.decode(&irResults, NULL, IR_REC_PARAMS)) {
+  if (irrecv.decode(&irResults)) {
     if(irResults.value<256) return;
     if (netserver.irRecordEnable) {
-      Serial.print(resultToHumanReadableBasic(&irResults));
-      Serial.println("--------------------------");
+      Serial.printf("IR %s: 0x%llX (%u bits)\r\n--------------------------\r\n",
+                    typeToString(irResults.decode_type), irResults.value, irResults.bits);
       config.ircodes.irVals[config.irindex][config.irchck]=irResults.value;
-      netserver.irToWs(typeToString(irResults.decode_type, irResults.repeat).c_str(), irResults.value);
+      netserver.irToWs(typeToString(irResults.decode_type), irResults.value);
       return;
     }
 
@@ -728,7 +710,7 @@ void onBtnDoubleClick(int id) {
 void setIRTolerance(uint8_t tl){
   config.saveValue(&config.store.irtlp, tl);
 #if IR_PIN!=255
-  irrecv.setTolerance(config.store.irtlp);
+  (void)tl; // RMT timing tolerance is currently fixed in IRreceiver.
 #endif
 }
 void setEncAcceleration(uint16_t acc){
