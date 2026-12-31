@@ -33,7 +33,8 @@ bool pulseDistance(const uint16_t *d, uint16_t n, uint16_t &p,
                    uint16_t bits, uint32_t hm, uint32_t hs,
                    uint32_t bm, uint32_t one, uint32_t zero,
                    uint64_t &value, bool footer = true) {
-  if (p + 2 + bits * 2 > n) return false;
+  uint16_t required = (hm ? 1 : 0) + (hs ? 1 : 0) + bits * 2;
+  if (p + required > n) return false;
   if (hm && !mark(d[p++], hm)) return false;
   if (hs && !space(d[p++], hs)) return false;
   value = 0;
@@ -172,7 +173,8 @@ void IRrecv::receiveTask(void *arg) {
   Frame frame;
   for (;;) {
     ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
-    size_t count = std::min<size_t>(self->captured_, self->max_symbols_);
+    size_t captured = self->captured_;
+    size_t count = (captured < self->max_symbols_) ? captured : self->max_symbols_;
     frame.count = 0;
     const auto *s = self->symbols_;
     for (size_t i = 0; i < count && frame.count < MAX_FRAME_DURATIONS; ++i) {
