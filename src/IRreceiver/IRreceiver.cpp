@@ -131,16 +131,15 @@ bool decodeRC5Frame(const uint16_t *duration, uint16_t count,
   for (uint16_t i = 0; i < count && used < FRAME_HALVES; ++i) {
     const uint32_t units =
         (static_cast<uint32_t>(duration[i]) + HALF_BIT_US / 2) / HALF_BIT_US;
-    if (units == 0 || units > 2 || used + units > FRAME_HALVES)
-      return false;
-    for (uint32_t j = 0; j < units; ++j)
+    if (units == 0) return false;
+    for (uint32_t j = 0; j < units && used < FRAME_HALVES; ++j)
       halves[used++] = level;
     level = !level;
   }
 
   // The initial idle SPACE is not present in the RMT capture. Insert it to
   // restore the phase of the first Manchester pair.
-  if (used + 1 < FRAME_HALVES) return false;
+  if (used + 2 < FRAME_HALVES) return false;
   for (uint8_t i = used; i > 0; --i) halves[i] = halves[i - 1];
   halves[0] = false;
   ++used;
