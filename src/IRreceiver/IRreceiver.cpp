@@ -263,7 +263,7 @@ bool IRrecv::decodeFrame(const Frame &f, decode_results *r) {
   if (necFrame(d, n, p, 32, v, true)) {
     if (v == UINT64_MAX) {
       r->decode_type = IRdecode_type_t::NEC;
-      r->value = last_nec_value_;
+      r->value = 0x1000000000000000ULL;
       r->bits = 0;
       r->repeat = true;
       return last_nec_value_ != 0;
