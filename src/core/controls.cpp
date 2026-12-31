@@ -123,6 +123,7 @@ void initControls() {
   touchscreen.init(display.width(), display.height());
 #endif
 #if IR_PIN!=255
+  irrecv.setTolerance(config.store.irtlp);
   irrecv.enableIRIn(true);      // enable RMT receiver and pullup on IRIN
 #endif // IR_PIN!=255
 }
@@ -713,7 +714,7 @@ void onBtnDoubleClick(int id) {
 void setIRTolerance(uint8_t tl){
   config.saveValue(&config.store.irtlp, tl);
 #if IR_PIN!=255
-  (void)tl; // RMT timing tolerance is currently fixed in IRreceiver.
+  irrecv.setTolerance(tl);
 #endif
 }
 void setEncAcceleration(uint16_t acc){
