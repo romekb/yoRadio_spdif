@@ -174,6 +174,7 @@ void IRrecv::receiveTask(void *arg) {
   for (;;) {
     ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
     size_t captured = self->captured_;
+    frame.timestamp_ms = millis();
     size_t count = (captured < self->max_symbols_) ? captured : self->max_symbols_;
     frame.count = 0;
     const auto *s = self->symbols_;
@@ -210,7 +211,7 @@ bool IRrecv::decode(decode_results *results) {
 
   // A single NEC repeat frame can arrive immediately after a short tap.
   // Confirm a hold only after a second consecutive NEC repeat frame.
-  const uint32_t now = millis();
+  const uint32_t now = frame.timestamp_ms;
   constexpr uint64_t REPEAT_VALUE = 0x1000000000000000ULL;
   if (results->repeat) {
     if (results->decode_type == IRdecode_type_t::NEC) {
