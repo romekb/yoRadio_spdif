@@ -38,7 +38,6 @@ class IRrecv {
     uint32_t timestamp_ms;
     uint16_t count;
     uint16_t duration[512];
-    uint8_t level[512];
   };
   static bool IRAM_ATTR onReceiveDone(rmt_channel_handle_t channel,
       const rmt_rx_done_event_data_t *edata, void *user_ctx);
