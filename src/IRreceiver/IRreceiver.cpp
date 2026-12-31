@@ -206,7 +206,24 @@ bool IRrecv::decode(decode_results *results) {
   Frame frame;
   if (xQueueReceive(queue_, &frame, 0) != pdTRUE) return false;
   *results = decode_results{};
-  return decodeFrame(frame, results);
+  if (!decodeFrame(frame, results)) return false;
+
+  // Full-frame protocols repeat the complete command instead of sending
+  // a dedicated repeat frame. Normalize both forms to the same semantics.
+  const uint32_t now = millis();
+  if (results->repeat) {
+    last_frame_ms_ = now;
+    return true;
+  }
+  if (last_frame_type_ == results->decode_type &&
+      last_frame_value_ == results->value &&
+      now - last_frame_ms_ <= 300) {
+    results->repeat = true;
+  }
+  last_frame_type_ = results->decode_type;
+  last_frame_value_ = results->value;
+  last_frame_ms_ = now;
+  return true;
 }
 
 bool IRrecv::decodeFrame(const Frame &f, decode_results *r) {
@@ -246,7 +263,7 @@ bool IRrecv::decodeFrame(const Frame &f, decode_results *r) {
   if (necFrame(d, n, p, 32, v, true)) {
     if (v == UINT64_MAX) {
       r->decode_type = IRdecode_type_t::NEC;
-      r->value = UINT64_MAX;
+      r->value = last_nec_value_;
       r->bits = 0;
       r->repeat = true;
       return last_nec_value_ != 0;
