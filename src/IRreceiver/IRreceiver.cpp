@@ -479,6 +479,7 @@ const char *typeToString(IRdecode_type_t t) {
   switch (t) {
     case IRdecode_type_t::NEC: return "NEC";
     case IRdecode_type_t::RC5: return "RC5";
+    case IRdecode_type_t::RC5X: return "RC5X";
     case IRdecode_type_t::RC6: return "RC6";
     case IRdecode_type_t::RCMM: return "RCMM";
     case IRdecode_type_t::SONY: return "SONY";
