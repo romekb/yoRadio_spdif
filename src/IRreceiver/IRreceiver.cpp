@@ -80,7 +80,6 @@ bool pulseWidthSony(const uint16_t *d, uint16_t n, uint16_t &p,
     return false;
   v = 0; bits = 0;
   while (p + 1 < n && bits < 20) {
-    if (space(d[p], 600)) return false;
     uint32_t m = d[p++];
     if (mark(m, 1200)) v |= (1ULL << bits);
     else if (!mark(m, 600)) return false;
