@@ -7,7 +7,7 @@ bool decodeRC6Frame(const uint16_t *duration, uint16_t count, decode_results *re
   if (count < 4) return false;
 
   // RC6 leader: 6T MARK followed by 2T SPACE.
-  if (!mark(duration[0], 2664) || !space(duration[1], 888))
+  if (!markWindow(duration[0], 2664) || !spaceWindow(duration[1], 888))
     return false;
 
   // Expand the remaining MARK/SPACE runs into individual 444 us levels.
@@ -19,8 +19,7 @@ bool decodeRC6Frame(const uint16_t *duration, uint16_t count, decode_results *re
     if (pos >= count) return finalSpace ? 0 : -1;
 
     const int8_t level = (pos & 1) ? 0 : 1;  // MARK first, then SPACE.
-    const uint32_t units =
-        (static_cast<uint32_t>(duration[pos]) + TICK_US / 2) / TICK_US;
+    const uint8_t units = matchRun(duration[pos], TICK_US, level == 1);
     // The final idle SPACE may be merged into the last data SPACE by RMT.
     if (units < 1 || units > 3) {
       if (finalSpace && pos == count - 1 && level == 0) {
