@@ -10,8 +10,7 @@ bool decodeLGFrame(const uint16_t *d, uint16_t n, decode_results *r) {
       for (uint8_t k = 0; k < 4; ++k) checksum += (checkData >> (k * 4)) & 0xF;
       if (nb == 32 || (v & 0xF) == (checksum & 0xF)) {
         r->decode_type = "LG"; r->value = v; r->bits = nb;
-r->command = (v >> 4) & 0xFFFF;
-        return true;
+return true;
       }
     }
   }
