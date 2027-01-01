@@ -6,7 +6,7 @@ bool decodeSAMSUNGFrame(const uint16_t *d, uint16_t n, decode_results *r) {
     uint8_t cmd = v >> 8, cmdInv = v;
     if (customer == customer2 && static_cast<uint8_t>(cmd ^ 0xFF) == cmdInv) {
       r->decode_type = "SAMSUNG"; r->value = v; r->bits = 32;
-      r->address = reverseBits64(customer, 8); r->command = reverseBits64(cmd, 8);
+r->command = reverseBits64(cmd, 8);
       return true;
     }
   }
