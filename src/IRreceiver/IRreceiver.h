@@ -7,17 +7,24 @@
 #include <freertos/queue.h>
 #include <freertos/task.h>
 
+#define DECODE_AIWA
+#define DECODE_PIONEER
+#define DECODE_NEC
+#define DECODE_BOSE
+#define DECODE_PANASONIC
+#define DECODE_SAMSUNG
+#define DECODE_LG
+#define DECODE_JVC
+#define DECODE_SONY
+#define DECODE_MITSUBISHI
+#define DECODE_RCMM
+#define DECODE_DENON
+#define DECODE_SHARP
 #define DECODE_RC5
 #define DECODE_RC6
 
-enum class IRdecode_type_t : uint8_t {
-  UNKNOWN, NEC, RC5, RC5X, RC6, RCMM, SONY, PANASONIC, JVC, SAMSUNG,
-  SAMSUNG36, AIWA_RC_T501, LG, SANYO, MITSUBISHI, SHARP,
-  DENON, PIONEER, BOSE
-};
-
 struct decode_results {
-  IRdecode_type_t decode_type = IRdecode_type_t::UNKNOWN;
+  const char *decode_type = "UNKNOWN";
   uint64_t value = 0;
   uint32_t address = 0;
   uint32_t command = 0;
@@ -63,11 +70,9 @@ class IRrecv {
   uint32_t last_nec_repeat_ms_ = 0;
   uint8_t frame_repeat_count_ = 0;
   uint32_t last_frame_repeat_ms_ = 0;
-  IRdecode_type_t last_frame_type_ = IRdecode_type_t::UNKNOWN;
+  const char *last_frame_type_ = "UNKNOWN";
   uint64_t last_frame_value_ = 0;
   uint32_t last_frame_ms_ = 0;
   volatile size_t captured_ = 0;
   volatile bool capture_ready_ = false;
 };
-
-const char *typeToString(IRdecode_type_t type);
