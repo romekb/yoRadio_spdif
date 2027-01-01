@@ -1,38 +1,66 @@
 #if defined(DECODE_RC6)
-bool manchester(const uint16_t *d, uint16_t n, uint16_t p,
-                uint32_t half_us, uint8_t maxbits, uint64_t &v,
-                uint16_t &bits, bool doubleBit4 = false) {
-  uint8_t levels[160]; uint16_t used = 0;
-  for (; p < n && used < sizeof(levels); ++p) {
-    bool isMark = (p & 1) == 0;
-    uint32_t dur = d[p];
-    uint16_t units = (dur + half_us / 2) / half_us;
-    if (units < 1 || units > 3) break;
-    for (uint16_t j = 0; j < units && used < sizeof(levels); ++j)
-      levels[used++] = isMark ? 1 : 0;
-  }
-  uint16_t pos = 0; bits = 0; v = 0;
-  while (pos + 1 < used && bits < maxbits) {
-    bool a = levels[pos++], b = levels[pos++];
-    if (a == b) return false;
-    v = (v << 1) | (!a && b);
-    ++bits;
-  }
-  return bits >= 12;
-}
-
 bool decodeRC6Frame(const uint16_t *duration, uint16_t count, decode_results *result) {
-  uint16_t p=0;
-  uint64_t v = 0; 
-  uint16_t bits = 0;
-  if (p + 2 < count && mark(duration[p++], 2664) && space(duration[p++], 888) &&
-      manchester(duration, count, p, 444, 21, v, bits)) {
-    result->decode_type = "RC6"; 
-    result->value = v; 
-    result->bits = bits; 
-    return true;
+  constexpr uint32_t TICK_US = 444;
+  constexpr uint8_t DATA_BITS = 20;
+  constexpr uint8_t TOGGLE_BIT = 3;
+
+  if (count < 4) return false;
+
+  // RC6 leader: 6T MARK followed by 2T SPACE.
+  if (!mark(duration[0], 2664) || !space(duration[1], 888))
+    return false;
+
+  // Expand the remaining MARK/SPACE runs into individual 444 us levels.
+  // Runs can span multiple ticks, including the double-width toggle bit.
+  uint16_t pos = 2;
+  uint8_t used = 0;
+
+  auto nextLevel = [&]() -> int8_t {
+    if (pos >= count) return -1;
+
+    const uint32_t units =
+        (static_cast<uint32_t>(duration[pos]) + TICK_US / 2) / TICK_US;
+    if (units < 1 || units > 3) return -1;
+
+    const int8_t level = (pos & 1) ? 0 : 1;  // MARK first, then SPACE.
+    if (++used >= units) {
+      used = 0;
+      ++pos;
+    }
+    return level;
+  };
+
+  // Start bit is fixed: MARK -> SPACE (logical 1).
+  if (nextLevel() != 1 || nextLevel() != 0) return false;
+
+  uint64_t value = 0;
+  for (uint8_t bit = 0; bit < DATA_BITS; ++bit) {
+    int8_t first = nextLevel();
+    if (first < 0) return false;
+
+    // The fourth data bit is the double-width toggle bit:
+    // both halves must retain their respective levels for 2T.
+    if (bit == TOGGLE_BIT) {
+      if (nextLevel() != first) return false;
+    }
+
+    int8_t second = nextLevel();
+    if (second < 0) return false;
+
+    if (bit == TOGGLE_BIT) {
+      if (nextLevel() != second) return false;
+    }
+
+    if (first == second) return false;
+
+    // RC6 polarity is opposite to RC5: MARK -> SPACE is logical 1.
+    value = (value << 1) | (first == 1);
   }
-  return false;
+
+  result->decode_type = "RC6";
+  result->value = value;
+  result->bits = DATA_BITS;
+  return true;
 }
 #else
 bool decodeRC6Frame(...) {return false;}
