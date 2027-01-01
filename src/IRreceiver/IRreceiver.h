@@ -52,6 +52,8 @@ class IRrecv {
   rmt_channel_handle_t channel_ = nullptr;
   TaskHandle_t task_ = nullptr;
   QueueHandle_t queue_ = nullptr;
+  QueueHandle_t free_queue_ = nullptr;
+  Frame *frame_pool_ = nullptr;
   rmt_symbol_word_t *symbols_ = nullptr;
   uint64_t last_nec_value_ = 0;
   uint8_t nec_repeat_count_ = 0;
