@@ -26,8 +26,6 @@
 struct decode_results {
   const char *decode_type = "UNKNOWN";
   uint64_t value = 0;
-  uint32_t address = 0;
-  uint32_t command = 0;
   uint16_t bits = 0;
   bool repeat = false;
 };
