@@ -78,21 +78,51 @@ uint64_t reverseBits64(uint64_t v, uint16_t bits) {
 }
 }  // namespace
 
+#if defined(DECODE_RC5)
 #include "ir_decode_RC5.h"
+#endif
+#if defined(DECODE_RC6)
 #include "ir_decode_RC6.h"
+#endif
+#if defined(DECODE_AIWA)
 #include "ir_decoder_AIWA.h"
+#endif
+#if defined(DECODE_PIONEER)
 #include "ir_decoder_PIONEER.h"
+#endif
+#if defined(DECODE_NEC)
 #include "ir_decoder_NEC.h"
+#endif
+#if defined(DECODE_BOSE)
 #include "ir_decoder_BOSE.h"
+#endif
+#if defined(DECODE_PANASONIC)
 #include "ir_decoder_PANASONIC.h"
+#endif
+#if defined(DECODE_SAMSUNG)
 #include "ir_decoder_SAMSUNG.h"
+#endif
+#if defined(DECODE_LG)
 #include "ir_decoder_LG.h"
+#endif
+#if defined(DECODE_JVC)
 #include "ir_decoder_JVC.h"
+#endif
+#if defined(DECODE_SONY)
 #include "ir_decoder_SONY.h"
+#endif
+#if defined(DECODE_MITSUBISHI)
 #include "ir_decoder_MITSUBISHI.h"
+#endif
+#if defined(DECODE_RCMM)
 #include "ir_decoder_RCMM.h"
+#endif
+#if defined(DECODE_DENON)
 #include "ir_decoder_DENON.h"
+#endif
+#if defined(DECODE_SHARP)
 #include "ir_decoder_SHARP.h"
+#endif
 
 IRrecv::IRrecv(uint16_t pin, uint16_t max_symbols, uint32_t timeout_us)
     : pin_(pin), max_symbols_(std::min<uint16_t>(max_symbols, 256)),
@@ -224,7 +254,7 @@ bool IRrecv::decode(decode_results *results) {
   // Confirm a hold only after a second consecutive NEC repeat frame.
   constexpr uint64_t REPEAT_VALUE = 0x1000000000000000ULL;
   if (results->repeat) {
-    if (results->decode_type == IRdecode_type_t::NEC) {
+    if (strcmp(results->decode_type, "NEC") == 0) {
       if (now - last_nec_repeat_ms_ > 180) nec_repeat_count_ = 0;
       last_nec_repeat_ms_ = now;
       if (nec_repeat_count_++ == 0) return false;
@@ -241,7 +271,7 @@ bool IRrecv::decode(decode_results *results) {
 
   // Full-frame protocols may send one extra frame after a short tap.
   // Ignore the first duplicate and confirm a hold on the second one.
-  const bool repeated = last_frame_type_ == results->decode_type &&
+  const bool repeated = strcmp(last_frame_type_, results->decode_type) == 0 &&
       last_frame_value_ == results->value &&
       now - last_frame_ms_ <= 300;
   last_frame_type_ = results->decode_type;
@@ -268,44 +298,50 @@ bool IRrecv::decodeFrame(const Frame &f, decode_results *r) {
   const uint16_t n = f.count;
 
   // Order matters: AIWA/Sanyo and Pioneer are NEC-derived formats.
+#if defined(DECODE_AIWA)
   if (decodeAIWAFrame(d, n, r)) return true;
+#endif
+#if defined(DECODE_PIONEER)
   if (decodePIONEERFrame(d, n, r)) return true;
+#endif
+#if defined(DECODE_NEC)
   if (decodeNECFrame(d, n, r, last_nec_value_)) return true;
+#endif
+#if defined(DECODE_BOSE)
   if (decodeBOSEFrame(d, n, r)) return true;
+#endif
+#if defined(DECODE_PANASONIC)
   if (decodePANASONICFrame(d, n, r)) return true;
+#endif
+#if defined(DECODE_SAMSUNG)
   if (decodeSAMSUNGFrame(d, n, r)) return true;
+#endif
+#if defined(DECODE_LG)
   if (decodeLGFrame(d, n, r)) return true;
+#endif
+#if defined(DECODE_JVC)
   if (decodeJVCFrame(d, n, r)) return true;
+#endif
+#if defined(DECODE_SONY)
   if (decodeSONYFrame(d, n, r)) return true;
+#endif
+#if defined(DECODE_MITSUBISHI)
   if (decodeMITSUBISHIFrame(d, n, r)) return true;
+#endif
+#if defined(DECODE_RCMM)
   if (decodeRCMMFrame(d, n, r)) return true;
+#endif
+#if defined(DECODE_DENON)
   if (decodeDENONFrame(d, n, r)) return true;
+#endif
+#if defined(DECODE_SHARP)
   if (decodeSHARPFrame(d, n, r)) return true;
+#endif
+#if defined(DECODE_RC6)
   if (decodeRC6Frame(d, n, r)) return true;
+#endif
+#if defined(DECODE_RC5)
   if (decodeRC5Frame(d, n, r)) return true;
+#endif
   return false;
-}
-
-const char *typeToString(IRdecode_type_t t) {
-  switch (t) {
-    case IRdecode_type_t::NEC: return "NEC";
-    case IRdecode_type_t::RC5: return "RC5";
-    case IRdecode_type_t::RC5X: return "RC5X";
-    case IRdecode_type_t::RC6: return "RC6";
-    case IRdecode_type_t::RCMM: return "RCMM";
-    case IRdecode_type_t::SONY: return "SONY";
-    case IRdecode_type_t::PANASONIC: return "PANASONIC";
-    case IRdecode_type_t::JVC: return "JVC";
-    case IRdecode_type_t::SAMSUNG: return "SAMSUNG";
-    case IRdecode_type_t::SAMSUNG36: return "SAMSUNG36";
-    case IRdecode_type_t::AIWA_RC_T501: return "AIWA";
-    case IRdecode_type_t::LG: return "LG";
-    case IRdecode_type_t::SANYO: return "SANYO";
-    case IRdecode_type_t::MITSUBISHI: return "MITSUBISHI";
-    case IRdecode_type_t::SHARP: return "SHARP";
-    case IRdecode_type_t::DENON: return "DENON";
-    case IRdecode_type_t::PIONEER: return "PIONEER";
-    case IRdecode_type_t::BOSE: return "BOSE";
-    default: return "UNKNOWN";
-  }
 }
