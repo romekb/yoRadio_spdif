@@ -11,6 +11,7 @@ Poprawka streamów FLAC przygotowana jest dla tej wersji Arduino-ESP32.<br>
 ** nie testowałem tych modeli TFT ale powinny działać.
 
 ## Co nowego lub się zmieniło:
+- Zmiana biblioteki IRremoteESP8266 na własną bibliotekę obsługi pilota IR opartą na sprzętowym bloku RMT w ESP32. Teraz obsługa pilota IR nie jest obarczona błędami spowodowanymi pracą innych zadań w yoradio.  
 - Migracja do nowej wersji AsyncTCP/AsyncWebServer, migracja do Arduino-ESP32 v3.3.3, poprawa stabilności interfejsu www,usunięto niedziałające wsparcie dla VS1053, sporo poprawek błędów.
 - Dodano przewijanie (seek) na plikach z DLNA (jak z SD). Dostępne z www/ir/touchscreen/encoder. Działa dla MP3, WAV i Flac. Nie działa dla plików M4A. Z pilota - długie naciśnięcie następny/poprzedni.
 - Dodano odtwarzanie z serwerów DLNA będących w sieci lokalnej i wyszukiwanych po UPnP. Szczegółowy opis poniżej. Wymagane ponowne wgranie zawartości folderu data/www do SPIFFS, oraz odświeżenie cache przeglądarki.
@@ -87,6 +88,7 @@ Standard ESP32 WROVER (or WROOM + External PSRAM) or ESP32-S3 is supported. PSRA
 A fix for FLAC streams has been prepared for this version of Arduino-ESP32.
 
 ## What's new or changed:
+- Replaced the IRremoteESP8266 library with a custom IR remote control library based on the ESP32's hardware RMT block. IR remote handling is now free from errors caused by the execution of other tasks within yoradio.
 - Migration to a new version of AsyncTCP/AsyncWebServer, migration to Arduino-ESP32 v3.3.3, improved web interface stability, removed non-functional support for VS1053, many bugfixex.
 - Added seeking functionality for DLNA files (similar to SD card playback). Accessible via web interface, IR remote, touchscreen, or encoder. Works for MP3 and FLAC files; does not work for M4A files. On IR remote - longpress prev/next.
 - Added playback from DLNA servers located on the local network, discovered via UPnP. See the detailed description below. Requires re-uploading the contents of the `data/www` folder to SPIFFS and clearing your browser cache.
