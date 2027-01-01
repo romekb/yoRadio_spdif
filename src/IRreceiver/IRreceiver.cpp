@@ -264,7 +264,7 @@ bool IRrecv::decode(decode_results *results) {
     last_frame_ms_ = now;
     return true;
   }
-  if (results->decode_type == IRdecode_type_t::NEC) {
+  if (strcmp(results->decode_type, "NEC") == 0) {
     nec_repeat_count_ = 0;
     last_nec_repeat_ms_ = 0;
   }
