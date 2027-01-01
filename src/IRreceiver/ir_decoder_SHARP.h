@@ -4,7 +4,6 @@ bool decodeSHARPFrame(const uint16_t *d, uint16_t n, decode_results *r) {
   if (!pulseDistance(d, n, p, 15, 0, 0, 260, 1820, 780, v, false) || !(v & 2))
     return false;
   r->decode_type = "SHARP"; r->value = v; r->bits = 15;
-r->command = reverseBits64((v >> 2) & 0xFF, 8);
   return true;
 }
 
