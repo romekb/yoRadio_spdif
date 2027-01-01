@@ -7,6 +7,9 @@
 #include <freertos/queue.h>
 #include <freertos/task.h>
 
+#define DECODE_RC5
+#define DECODE_RC6
+
 enum class IRdecode_type_t : uint8_t {
   UNKNOWN, NEC, RC5, RC5X, RC6, RCMM, SONY, PANASONIC, JVC, SAMSUNG,
   SAMSUNG36, AIWA_RC_T501, LG, SANYO, MITSUBISHI, DISH, SHARP,

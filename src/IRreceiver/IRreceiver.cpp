@@ -93,87 +93,10 @@ bool pulseWidthSony(const uint16_t *d, uint16_t n, uint16_t &p,
   }
   return bits == 12 || bits == 15 || bits == 20;
 }
-bool manchester(const uint16_t *d, uint16_t n, uint16_t p,
-                uint32_t half_us, uint8_t maxbits, uint64_t &v,
-                uint16_t &bits, bool doubleBit4 = false) {
-  uint8_t levels[160]; uint16_t used = 0;
-  for (; p < n && used < sizeof(levels); ++p) {
-    bool isMark = (p & 1) == 0;
-    uint32_t dur = d[p];
-    uint16_t units = (dur + half_us / 2) / half_us;
-    if (units < 1 || units > 3) break;
-    for (uint16_t j = 0; j < units && used < sizeof(levels); ++j)
-      levels[used++] = isMark ? 1 : 0;
-  }
-  uint16_t pos = 0; bits = 0; v = 0;
-  while (pos + 1 < used && bits < maxbits) {
-    bool a = levels[pos++], b = levels[pos++];
-    if (a == b) return false;
-    v = (v << 1) | (!a && b);
-    ++bits;
-  }
-  return bits >= 12;
-}
-
-bool decodeRC5Frame(const uint16_t *duration, uint16_t count,
-                    decode_results *result) {
-  constexpr uint32_t HALF_BIT_US = 889;
-  constexpr uint8_t FRAME_BITS = 14;
-  constexpr uint8_t FRAME_HALVES = FRAME_BITS * 2;
-
-  if (count < 2) return false;
-
-  // ESP32IRPulseKit's proven RC5 method: expand each alternating mark/space
-  // duration into half-bit levels by rounding to the nearest 889 us.
-  // RC5 has no explicit leader; the first captured run is a MARK.
-  bool halves[FRAME_HALVES];
-  uint8_t used = 0;
-  bool level = true;  // MARK first, then alternate after every run.
-
-  for (uint16_t i = 0; i < count && used < FRAME_HALVES; ++i) {
-    const uint32_t units =
-        (static_cast<uint32_t>(duration[i]) + HALF_BIT_US / 2) / HALF_BIT_US;
-    if (units == 0) return false;
-    for (uint32_t j = 0; j < units && used < FRAME_HALVES; ++j)
-      halves[used++] = level;
-    level = !level;
-  }
-
-  // The initial idle SPACE is not present in the RMT capture. Insert it to
-  // restore the phase of the first Manchester pair. PulseKit trims any excess
-  // tail after insertion, so retain at most the first 27 captured half-bits.
-  if (used > FRAME_HALVES - 1) used = FRAME_HALVES - 1;
-  if (used + 2 < FRAME_HALVES) return false;
-  for (uint8_t i = used; i > 0; --i) halves[i] = halves[i - 1];
-  halves[0] = false;
-  ++used;
-
-  // The receiver may finish on the final MARK and omit the last SPACE half.
-  if (used == FRAME_HALVES - 1) {
-    halves[used] = !halves[used - 1];
-    ++used;
-  }
-  if (used != FRAME_HALVES) return false;
-
-  uint16_t raw = 0;
-  for (uint8_t bit = 0; bit < FRAME_BITS; ++bit) {
-    const bool first = halves[bit * 2];
-    const bool second = halves[bit * 2 + 1];
-    if (first == second) return false;
-    // In RC5, logical 1 is SPACE->MARK; logical 0 is MARK->SPACE.
-    raw = static_cast<uint16_t>((raw << 1) | (!first));
-  }
-
-  // First start bit must be 1. The second (field) bit distinguishes RC5
-  // from RC5X: 1 = RC5, 0 = RC5X.
-  if ((raw & 0x2000U) == 0) return false;
-  const bool rc5x = (raw & 0x1000U) == 0;
-  result->decode_type = rc5x ? IRdecode_type_t::RC5X : IRdecode_type_t::RC5;
-  result->value = raw & ~0x0800U;
-  result->bits = rc5x ? 13 : 12;
-  return true;
-}
 }  // namespace
+
+#include "ir_decode_RC5.h"
+#include "ir_decode_RC6.h"
 
 IRrecv::IRrecv(uint16_t pin, uint16_t max_symbols, uint32_t timeout_us)
     : pin_(pin), max_symbols_(std::min<uint16_t>(max_symbols, 256)),
@@ -501,13 +424,9 @@ bool IRrecv::decodeFrame(const Frame &f, decode_results *r) {
     r->command = reverseBits64((v >> 2) & 0xFF, 8); return true;
   }
   // RC6 has a 6T/2T leader and must be tested before generic RC5.
-  p = 0;
-  if (p + 2 < n && mark(d[p++], 2664) && space(d[p++], 888) &&
-      manchester(d, n, p, 444, 21, v, bits)) {
-    r->decode_type = IRdecode_type_t::RC6; r->value = v; r->bits = bits; return true;
-  }
+  if (decodeRC6Frame(f.duration, f.count, r)) return true;
   // RC5 / RC5X.
-  if (decodeRC5Frame(d, n, r)) return true;
+  if (decodeRC5Frame(f.duration, f.count, r)) return true;
 
   return false;
 }
