@@ -1,6 +1,6 @@
 # IRreceiver
 
-Standalone RMT-based IR receiver for the classic ESP32 and ESP-IDF 5.x.
+Standalone RMT-based IR receiver for the classic ESP32 / ESP32-S3 and ESP-IDF 5.x.
 
 ## API
 
