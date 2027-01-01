@@ -15,14 +15,22 @@ bool decodeRC6Frame(const uint16_t *duration, uint16_t count, decode_results *re
   uint16_t pos = 2;
   uint8_t used = 0;
 
-  auto nextLevel = [&]() -> int8_t {
-    if (pos >= count) return -1;
-
-    const uint32_t units =
-        (static_cast<uint32_t>(duration[pos]) + TICK_US / 2) / TICK_US;
-    if (units < 1 || units > 3) return -1;
+  auto nextLevel = [&](bool finalSpace = false) -> int8_t {
+    if (pos >= count) return finalSpace ? 0 : -1;
 
     const int8_t level = (pos & 1) ? 0 : 1;  // MARK first, then SPACE.
+    const uint32_t units =
+        (static_cast<uint32_t>(duration[pos]) + TICK_US / 2) / TICK_US;
+    // The final idle SPACE may be merged into the last data SPACE by RMT.
+    if (units < 1 || units > 3) {
+      if (finalSpace && pos == count - 1 && level == 0) {
+        ++pos;
+        used = 0;
+        return 0;
+      }
+      return -1;
+    }
+
     if (++used >= units) {
       used = 0;
       ++pos;
@@ -44,7 +52,7 @@ bool decodeRC6Frame(const uint16_t *duration, uint16_t count, decode_results *re
       if (nextLevel() != first) return false;
     }
 
-    int8_t second = nextLevel();
+    int8_t second = nextLevel(bit == DATA_BITS - 1);
     if (second < 0) return false;
 
     if (bit == TOGGLE_BIT) {
