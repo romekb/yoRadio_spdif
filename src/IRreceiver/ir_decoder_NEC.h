@@ -12,11 +12,8 @@ bool decodeNECFrame(const uint16_t *d, uint16_t n, decode_results *r,
   if (!validNec32(v)) return false;
   r->decode_type = "NEC"; r->value = v; r->bits = 32;
   lastNecValue = v;
-  r->command = reverseBits64((v >> 8) & 0xFF, 8);
-  uint8_t a = v >> 24, ai = v >> 16;
-  r->address = a == static_cast<uint8_t>(ai ^ 0xFF)
-      ? reverseBits64(a, 8) : reverseBits64((v >> 16) & 0xFFFF, 16);
-  return true;
+uint8_t a = v >> 24, ai = v >> 16;
+return true;
 }
 
 #endif
