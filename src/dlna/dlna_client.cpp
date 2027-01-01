@@ -404,13 +404,14 @@ static void dlnaNormalizeTitleEncoding(String& value) {
 
   const uint8_t* bytes = (const uint8_t*)value.c_str();
   const size_t length = value.length();
-  uint32_t codepoints[512];
-  size_t count = 0;
+  size_t pos = 0;
   bool validUtf8 = true;
   bool latin1Cp1250Signature = false;
 
-  for (size_t i = 0; i < length && count < 512;) {
-    uint8_t c = bytes[i];
+  // First pass: validate UTF-8 and detect the legacy Latin-1/CP1250 signature.
+  // Decode in place; do not keep a codepoint array on the worker task's stack.
+  while (pos < length) {
+    uint8_t c = bytes[pos];
     uint32_t code = 0;
     size_t n = 0;
     if (c < 0x80) { code = c; n = 1; }
@@ -418,26 +419,45 @@ static void dlnaNormalizeTitleEncoding(String& value) {
     else if (c >= 0xE0 && c <= 0xEF) { code = c & 0x0F; n = 3; }
     else if (c >= 0xF0 && c <= 0xF4) { code = c & 0x07; n = 4; }
     else { validUtf8 = false; break; }
-    if (i + n > length) { validUtf8 = false; break; }
+
+    if (pos + n > length) { validUtf8 = false; break; }
     for (size_t j = 1; j < n; ++j) {
-      if (bytes[i + j] < 0x80 || bytes[i + j] > 0xBF) { validUtf8 = false; break; }
-      code = (code << 6) | (bytes[i + j] & 0x3F);
+      if (bytes[pos + j] < 0x80 || bytes[pos + j] > 0xBF) {
+        validUtf8 = false;
+        break;
+      }
+      code = (code << 6) | (bytes[pos + j] & 0x3F);
     }
-    if (!validUtf8 || (n == 3 && ((c == 0xE0 && bytes[i + 1] < 0xA0) ||
-        (c == 0xED && bytes[i + 1] >= 0xA0))) ||
-        (n == 4 && ((c == 0xF0 && bytes[i + 1] < 0x90) ||
-        (c == 0xF4 && bytes[i + 1] >= 0x90)))) { validUtf8 = false; break; }
-    codepoints[count++] = code;
+    if (!validUtf8 || (n == 3 && ((c == 0xE0 && bytes[pos + 1] < 0xA0) ||
+        (c == 0xED && bytes[pos + 1] >= 0xA0))) ||
+        (n == 4 && ((c == 0xF0 && bytes[pos + 1] < 0x90) ||
+        (c == 0xF4 && bytes[pos + 1] >= 0x90)))) {
+      validUtf8 = false;
+      break;
+    }
+
     if (code >= 0x80 && code <= 0xFF && cp1250[code - 0x80] != code)
       latin1Cp1250Signature = true;
-    i += n;
+    pos += n;
   }
 
   String converted;
   converted.reserve(length * 2);
   if (validUtf8) {
-    for (size_t i = 0; i < count; ++i) {
-      uint32_t code = codepoints[i];
+    // Second pass: convert validated UTF-8, applying CP1250 correction if needed.
+    pos = 0;
+    while (pos < length) {
+      uint8_t c = bytes[pos];
+      uint32_t code = 0;
+      size_t n = 0;
+      if (c < 0x80) { code = c; n = 1; }
+      else if (c < 0xE0) { code = c & 0x1F; n = 2; }
+      else if (c < 0xF0) { code = c & 0x0F; n = 3; }
+      else { code = c & 0x07; n = 4; }
+      for (size_t j = 1; j < n; ++j)
+        code = (code << 6) | (bytes[pos + j] & 0x3F);
+      pos += n;
+
       if (latin1Cp1250Signature && code >= 0x80 && code <= 0xFF)
         code = cp1250[code - 0x80];
       if (code < 0x80) converted += (char)code;
