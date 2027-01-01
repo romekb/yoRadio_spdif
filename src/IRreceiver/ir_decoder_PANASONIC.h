@@ -6,8 +6,7 @@ bool decodePANASONICFrame(const uint16_t *d, uint16_t n, decode_results *r) {
       static_cast<uint8_t>(v) != static_cast<uint8_t>((v >> 16) ^ (v >> 8) ^ (v >> 24)))
     return false;
   r->decode_type = "PANASONIC"; r->value = v; r->bits = 48;
-r->command = v & 0xFFFFFFFF;
-  return true;
+return true;
 }
 
 #endif
