@@ -14,8 +14,7 @@ bool decodeAIWAFrame(const uint16_t *d, uint16_t n, decode_results *r) {
   if (static_cast<uint16_t>(addr ^ 0x1FFF) == invaddr &&
       static_cast<uint8_t>(cmd ^ 0xFF) == (v & 0xFF)) {
     r->decode_type = "SANYO"; r->value = v; r->bits = 42;
-r->command = cmd;
-    return true;
+return true;
   }
   return false;
 }
