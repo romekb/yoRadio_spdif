@@ -273,22 +273,6 @@ bool IRrecv::decode(decode_results *results) {
   // A single NEC repeat frame can arrive immediately after a short tap.
   // Confirm a hold only after a second consecutive NEC repeat frame.
   constexpr uint64_t REPEAT_VALUE = 0x1000000000000000ULL;
-  if (results->repeat) {
-    if (strcmp(results->decode_type, "NEC") == 0) {
-      if (now - last_nec_repeat_ms_ > 180) nec_repeat_count_ = 0;
-      last_nec_repeat_ms_ = now;
-      if (nec_repeat_count_++ == 0) return false;
-    }
-    results->value = REPEAT_VALUE;
-    results->bits = 0;
-    last_frame_ms_ = now;
-    return true;
-  }
-  if (strcmp(results->decode_type, "NEC") == 0) {
-    nec_repeat_count_ = 0;
-    last_nec_repeat_ms_ = 0;
-  }
-
   // Full-frame protocols may send one extra frame after a short tap.
   // Ignore the first duplicate and confirm a hold on the second one.
   const bool repeated = strcmp(last_frame_type_, results->decode_type) == 0 &&
