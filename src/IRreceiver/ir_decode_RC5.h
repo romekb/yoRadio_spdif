@@ -7,7 +7,8 @@ bool decodeRC5Frame(const uint16_t *duration, uint16_t count, decode_results *re
   if (count < 2) return false;
 
   // ESP32IRPulseKit's proven RC5 method: expand each alternating mark/space
-  // duration into half-bit levels by rounding to the nearest 889 us.
+  // duration into half-bit levels after validating each run against the
+  // configured total-window tolerance around 1, 2, or 3 half-bits.
   // RC5 has no explicit leader; the first captured run is a MARK.
   bool halves[FRAME_HALVES];
   uint8_t used = 0;
