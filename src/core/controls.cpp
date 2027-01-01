@@ -281,7 +281,7 @@ void irLoop() {
       return;
     }
 
-    if (!irResults.repeat/* && irResults.command!=0*/) {
+    if (!irResults.repeat) {
       irVolRepeat = 0;
     }
     int32_t step = (player.sd_max - player.sd_min) / 20;
