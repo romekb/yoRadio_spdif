@@ -27,7 +27,7 @@ bool decodeRC6Frame(const uint16_t *duration, uint16_t count, decode_results *re
   uint16_t bits = 0;
   if (p + 2 < count && mark(duration[p++], 2664) && space(duration[p++], 888) &&
       manchester(duration, count, p, 444, 21, v, bits)) {
-    result->decode_type = IRdecode_type_t::RC6; 
+    result->decode_type = "RC6"; 
     result->value = v; 
     result->bits = bits; 
     return true;
