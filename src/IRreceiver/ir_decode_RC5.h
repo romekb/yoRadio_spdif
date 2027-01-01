@@ -51,7 +51,7 @@ bool decodeRC5Frame(const uint16_t *duration, uint16_t count, decode_results *re
   // from RC5X: 1 = RC5, 0 = RC5X.
   if ((raw & 0x2000U) == 0) return false;
   const bool rc5x = (raw & 0x1000U) == 0;
-  result->decode_type = rc5x ? IRdecode_type_t::RC5X : IRdecode_type_t::RC5;
+  result->decode_type = rc5x ? "RC5X" : "RC5";
   result->value = raw & ~0x0800U;
   result->bits = rc5x ? 13 : 12;
   return true;
