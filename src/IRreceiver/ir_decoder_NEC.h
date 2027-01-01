@@ -12,7 +12,6 @@ bool decodeNECFrame(const uint16_t *d, uint16_t n, decode_results *r,
   if (!validNec32(v)) return false;
   r->decode_type = "NEC"; r->value = v; r->bits = 32;
   lastNecValue = v;
-uint8_t a = v >> 24, ai = v >> 16;
 return true;
 }
 
