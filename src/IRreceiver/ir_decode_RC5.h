@@ -14,8 +14,7 @@ bool decodeRC5Frame(const uint16_t *duration, uint16_t count, decode_results *re
   bool level = true;  // MARK first, then alternate after every run.
 
   for (uint16_t i = 0; i < count && used < FRAME_HALVES; ++i) {
-    const uint32_t units =
-        (static_cast<uint32_t>(duration[i]) + HALF_BIT_US / 2) / HALF_BIT_US;
+    const uint8_t units = matchRun(duration[i], HALF_BIT_US, level);
     if (units == 0) return false;
     for (uint32_t j = 0; j < units && used < FRAME_HALVES; ++j)
       halves[used++] = level;
