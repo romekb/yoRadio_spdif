@@ -275,9 +275,9 @@ void irLoop() {
     if(irResults.value<256) return;
     if (netserver.irRecordEnable) {
       Serial.printf("IR %s: 0x%llX (%u bits)\r\n--------------------------\r\n",
-                    typeToString(irResults.decode_type), irResults.value, irResults.bits);
+                    irResults.decode_type, irResults.value, irResults.bits);
       config.ircodes.irVals[config.irindex][config.irchck]=irResults.value;
-      netserver.irToWs(typeToString(irResults.decode_type), irResults.value);
+      netserver.irToWs(irResults.decode_type, irResults.value);
       return;
     }
 
