@@ -76,27 +76,23 @@ uint64_t reverseBits64(uint64_t v, uint16_t bits) {
   while (bits--) { out = (out << 1) | (v & 1); v >>= 1; }
   return out;
 }
-bool pulseWidthSony(const uint16_t *d, uint16_t n, uint16_t &p,
-                    uint16_t &bits, uint64_t &v) {
-  if (p + 2 >= n || !mark(d[p++], 2400) || !space(d[p++], 600))
-    return false;
-  v = 0; bits = 0;
-  while (p < n && bits < 20) {
-    uint32_t m = d[p++];
-    if (mark(m, 1200)) v |= (1ULL << bits);
-    else if (!mark(m, 600)) return false;
-    ++bits;
-    // The final Sony mark may be the last captured duration; there is
-    // not necessarily a trailing space in the RMT buffer.
-    if (p >= n || d[p] > 10000) break;
-    ++p;
-  }
-  return bits == 12 || bits == 15 || bits == 20;
-}
 }  // namespace
 
 #include "ir_decode_RC5.h"
 #include "ir_decode_RC6.h"
+#include "ir_decoder_AIWA.h"
+#include "ir_decoder_PIONEER.h"
+#include "ir_decoder_NEC.h"
+#include "ir_decoder_BOSE.h"
+#include "ir_decoder_PANASONIC.h"
+#include "ir_decoder_SAMSUNG.h"
+#include "ir_decoder_LG.h"
+#include "ir_decoder_JVC.h"
+#include "ir_decoder_SONY.h"
+#include "ir_decoder_MITSUBISHI.h"
+#include "ir_decoder_RCMM.h"
+#include "ir_decoder_DENON.h"
+#include "ir_decoder_SHARP.h"
 
 IRrecv::IRrecv(uint16_t pin, uint16_t max_symbols, uint32_t timeout_us)
     : pin_(pin), max_symbols_(std::min<uint16_t>(max_symbols, 256)),
@@ -270,164 +266,23 @@ bool IRrecv::decode(decode_results *results) {
 bool IRrecv::decodeFrame(const Frame &f, decode_results *r) {
   const uint16_t *d = f.duration;
   const uint16_t n = f.count;
-  uint16_t p = 0; uint64_t v = 0; uint16_t bits = 0;
-  // 42-bit NEC derivatives: AIWA RC-T501 and Sanyo LC7461.
-  p = 0;
-  if (necFrame(d, n, p, 42, v)) {
-    if ((v & 1) && ((v >> 16) & 0x3FFFFFF) == 0x1D8113F) {
-      r->decode_type = IRdecode_type_t::AIWA_RC_T501;
-      r->value = (v >> 1) & 0x7FFF; r->bits = 15; return true;
-    }
-    uint16_t addr = (v >> 29) & 0x1FFF;
-    uint16_t invaddr = (v >> 16) & 0x1FFF;
-    uint8_t cmd = (v >> 8) & 0xFF;
-    if (static_cast<uint16_t>(addr ^ 0x1FFF) == invaddr &&
-        static_cast<uint8_t>(cmd ^ 0xFF) == (v & 0xFF)) {
-      r->decode_type = IRdecode_type_t::SANYO; r->value = v; r->bits = 42;
-      r->address = addr; r->command = cmd; return true;
-    }
-  }
-  // Pioneer: two complete NEC-like 32-bit sections.
-  p = 0; uint64_t a = 0, b = 0;
-  if (necFrame(d, n, p, 32, a) &&
-      (p < n && !mark(d[p], 560) ? (++p, true) : true) &&
-      necFrame(d, n, p, 32, b) &&
-      validNec32(a) && validNec32(b)) {
-    r->decode_type = IRdecode_type_t::PIONEER;
-    r->value = (a << 32) | b; r->bits = 64;
-    r->address = reverseBits64((((a >> 8) & 0xFF) << 8) | ((a >> 24) & 0xFF), 16);
-    r->command = reverseBits64((((b >> 8) & 0xFF) << 8) | ((b >> 24) & 0xFF), 16);
-    return true;
-  }
-  // Standard NEC and short repeat frame.
-  p = 0;
-  if (necFrame(d, n, p, 32, v, true)) {
-    if (v == UINT64_MAX) {
-      r->decode_type = IRdecode_type_t::NEC;
-      r->value = 0x1000000000000000ULL;
-      r->bits = 0;
-      r->repeat = true;
-      return last_nec_value_ != 0;
-    }
-    if (validNec32(v)) {
-      r->decode_type = IRdecode_type_t::NEC; r->value = v; r->bits = 32;
-      last_nec_value_ = v;
-      r->command = reverseBits64((v >> 8) & 0xFF, 8);
-      uint8_t a = v >> 24, ai = v >> 16;
-      r->address = a == static_cast<uint8_t>(ai ^ 0xFF)
-          ? reverseBits64(a, 8) : reverseBits64((v >> 16) & 0xFFFF, 16);
-      return true;
-    }
-  }
-  // Bose pulse-distance.
-  p = 0;
-  if (pulseDistance(d, n, p, 16, 1100, 1350, 555, 1435, 500, v)) {
-    r->decode_type = IRdecode_type_t::BOSE; r->value = v; r->bits = 16; return true;
-  }
-  // Panasonic/Kaseikyo.
-  p = 0;
-  if (pulseDistance(d, n, p, 48, 3456, 1728, 432, 1296, 432, v)) {
-    if ((v >> 32) == 0x4004 &&
-        static_cast<uint8_t>(v) == static_cast<uint8_t>((v >> 16) ^ (v >> 8) ^ (v >> 24))) {
-      r->decode_type = IRdecode_type_t::PANASONIC; r->value = v; r->bits = 48;
-      r->address = v >> 32; r->command = v & 0xFFFFFFFF; return true;
-    }
-  }
-  // Samsung 32-bit.
-  p = 0;
-  if (pulseDistance(d, n, p, 32, 4480, 4480, 560, 1680, 560, v)) {
-    uint8_t customer = v >> 24, customer2 = v >> 16;
-    uint8_t cmd = v >> 8, cmdInv = v;
-    if (customer == customer2 && static_cast<uint8_t>(cmd ^ 0xFF) == cmdInv) {
-      r->decode_type = IRdecode_type_t::SAMSUNG; r->value = v; r->bits = 32;
-      r->address = reverseBits64(customer, 8); r->command = reverseBits64(cmd, 8); return true;
-    }
-  }
-  // Samsung36 (16-bit header followed by 20 bits).
-  p = 0; uint64_t hi = 0, lo = 0;
-  if (pulseDistance(d, n, p, 16, 4515, 4438, 512, 1468, 490, hi, false) &&
-      p < n && mark(d[p++], 512) && p < n && space(d[p++], 4438) &&
-      pulseDistance(d, n, p, 20, 0, 0, 512, 1468, 490, lo)) {
-    r->decode_type = IRdecode_type_t::SAMSUNG36; r->value = (hi << 20) | lo;
-    r->bits = 36; r->address = hi; r->command = lo; return true;
-  }
-  // LG (28-bit) and LG32.
-  for (uint16_t nb : {uint16_t(28), uint16_t(32)}) {
-    p = 0;
-    if (pulseDistance(d, n, p, nb, nb == 28 ? 8500 : 4500,
-                      nb == 28 ? 4250 : 4450, 550, 1600, 550, v)) {
-      uint64_t checkData = v >> 4;
-      uint8_t checksum = 0;
-      for (uint8_t k = 0; k < 4; ++k) checksum += (checkData >> (k * 4)) & 0xF;
-      if (nb == 32 || (v & 0xF) == (checksum & 0xF)) {
-        r->decode_type = IRdecode_type_t::LG; r->value = v; r->bits = nb;
-        r->address = v >> 20; r->command = (v >> 4) & 0xFFFF; return true;
-      }
-    }
-  }
-  // JVC.
-  p = 0;
-  if (pulseDistance(d, n, p, 16, 8400, 4200, 525, 1725, 525, v)) {
-    r->decode_type = IRdecode_type_t::JVC; r->value = v; r->bits = 16;
-    r->address = reverseBits64(v >> 8, 8); r->command = reverseBits64(v & 0xFF, 8); return true;
-  }
-  // Sony SIRC: pulse-width, LSB first.
-  p = 0;
-  if (pulseWidthSony(d, n, p, bits, v)) {
-    r->decode_type = IRdecode_type_t::SONY; r->value = v; r->bits = bits;
-    uint64_t normal = reverseBits64(v, bits);
-    r->command = normal & 0x7F; r->address = (normal >> 7) & (bits == 15 ? 0xFF : 0x1F);
-    return true;
-  }
-  // Mitsubishi 16-bit: no header.
-  p = 0;
-  if (pulseDistance(d, n, p, 16, 0, 0, 300, 2100, 900, v)) {
-    r->decode_type = IRdecode_type_t::MITSUBISHI; r->value = v; r->bits = 16; return true;
-  }
-  // DISH 16-bit.
-  p = 0;
-  if (pulseDistance(d, n, p, 16, 400, 6100, 400, 1700, 2800, v, false)) {
-    r->decode_type = IRdecode_type_t::DISH; r->value = v; r->bits = 16; return true;
-  }
-  // RCMM 24-bit, two bits encoded by space length.
-  p = 0;
-  if (p + 2 < n && mark(d[p++], 416) && space(d[p++], 277)) {
-    v = 0; bits = 0;
-    while (p + 1 < n && bits < 32) {
-      if (!mark(d[p++], 166)) break;
-      uint32_t s = d[p++];
-      uint8_t sym = space(s, 277) ? 0 : space(s, 444) ? 1 :
-                    space(s, 611, 12) ? 2 : space(s, 777, 12) ? 3 : 255;
-      if (sym == 255) break;
-      v = (v << 2) | sym; bits += 2;
-    }
-    if ((bits == 12 || bits == 24 || bits == 32) && p < n && mark(d[p], 166)) {
-      r->decode_type = IRdecode_type_t::RCMM; r->value = v; r->bits = bits; return true;
-    }
-  }
-  // Denon also uses a 48-bit Kaseikyo frame with manufacturer 0x2A4C.
-  p = 0;
-  if (pulseDistance(d, n, p, 48, 3456, 1728, 432, 1296, 432, v) &&
-      (v >> 32) == 0x2A4C) {
-    r->decode_type = IRdecode_type_t::DENON; r->value = v; r->bits = 48;
-    r->address = v >> 32; r->command = v & 0xFFFFFFFF; return true;
-  }
-  // Sharp / Denon legacy: no header, 15-bit pulse-distance.
-  p = 0;
-  if (pulseDistance(d, n, p, 15, 0, 0, 260, 1820, 780, v, false)) {
-    if ((v & 2) == 0) {
-      r->decode_type = IRdecode_type_t::DENON; r->value = v; r->bits = 15;
-    } else {
-      r->decode_type = IRdecode_type_t::SHARP; r->value = v; r->bits = 15;
-    }
-    r->address = reverseBits64(v, 15) >> 10;
-    r->command = reverseBits64((v >> 2) & 0xFF, 8); return true;
-  }
-  // RC6 has a 6T/2T leader and must be tested before generic RC5.
-  if (decodeRC6Frame(f.duration, f.count, r)) return true;
-  // RC5 / RC5X.
-  if (decodeRC5Frame(f.duration, f.count, r)) return true;
 
+  // Order matters: AIWA/Sanyo and Pioneer are NEC-derived formats.
+  if (decodeAIWAFrame(d, n, r)) return true;
+  if (decodePIONEERFrame(d, n, r)) return true;
+  if (decodeNECFrame(d, n, r, last_nec_value_)) return true;
+  if (decodeBOSEFrame(d, n, r)) return true;
+  if (decodePANASONICFrame(d, n, r)) return true;
+  if (decodeSAMSUNGFrame(d, n, r)) return true;
+  if (decodeLGFrame(d, n, r)) return true;
+  if (decodeJVCFrame(d, n, r)) return true;
+  if (decodeSONYFrame(d, n, r)) return true;
+  if (decodeMITSUBISHIFrame(d, n, r)) return true;
+  if (decodeRCMMFrame(d, n, r)) return true;
+  if (decodeDENONFrame(d, n, r)) return true;
+  if (decodeSHARPFrame(d, n, r)) return true;
+  if (decodeRC6Frame(d, n, r)) return true;
+  if (decodeRC5Frame(d, n, r)) return true;
   return false;
 }
 
@@ -447,7 +302,6 @@ const char *typeToString(IRdecode_type_t t) {
     case IRdecode_type_t::LG: return "LG";
     case IRdecode_type_t::SANYO: return "SANYO";
     case IRdecode_type_t::MITSUBISHI: return "MITSUBISHI";
-    case IRdecode_type_t::DISH: return "DISH";
     case IRdecode_type_t::SHARP: return "SHARP";
     case IRdecode_type_t::DENON: return "DENON";
     case IRdecode_type_t::PIONEER: return "PIONEER";
