@@ -28,6 +28,26 @@ bool mark(uint32_t got, uint32_t want, uint8_t tol = 0) {
 bool space(uint32_t got, uint32_t want, uint8_t tol = 0) {
   return match(got > MARK_EXCESS ? got - MARK_EXCESS : got, want, tol);
 }
+// RC5/RC6 tolerance is the total window width: 50 means +/-25%.
+bool matchWindow(uint32_t got, uint32_t want) {
+  if (!got || !want) return false;
+  const uint32_t delta = got > want ? got - want : want - got;
+  return delta * 200 <= want * activeTolerance;
+}
+bool markWindow(uint32_t got, uint32_t want) {
+  return matchWindow(got + MARK_EXCESS, want);
+}
+bool spaceWindow(uint32_t got, uint32_t want) {
+  return matchWindow(got > MARK_EXCESS ? got - MARK_EXCESS : got, want);
+}
+uint8_t matchRun(uint32_t got, uint32_t halfBitUs, bool isMark) {
+  const uint32_t adjusted = isMark ? got + MARK_EXCESS :
+      (got > MARK_EXCESS ? got - MARK_EXCESS : got);
+  for (uint8_t units = 1; units <= 3; ++units) {
+    if (matchWindow(adjusted, halfBitUs * units)) return units;
+  }
+  return 0;
+}
 uint64_t maskBits(uint16_t n) {
   return n >= 64 ? UINT64_MAX : ((1ULL << n) - 1);
 }
