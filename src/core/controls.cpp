@@ -295,15 +295,17 @@ void irLoop() {
           break;
         }
       case 3: {
-          if((++repskip & 1)==0 && player.getFilePos()-player.inBufferFilled() > player.sd_min+step) 
-            player.SDSeekTo(config.getMode()==PM_SDCARD ? -5:-3); 
-          reptim = 0; 
+          if(++repskip > 4 && player.getFilePos()-player.inBufferFilled() > player.sd_min+step) {
+            if(repskip & 1) player.SDSeekTo(config.getMode()==PM_SDCARD ? -5:-3); 
+            reptim = 0; 
+          } else reptim = millis();
           break;
         }
       case 4: {
-          if((++repskip & 1)==0 && player.getFilePos()-player.inBufferFilled() < player.sd_max-step) 
-            player.SDSeekTo(config.getMode()==PM_SDCARD ? 5:3);  
-          reptim = 0; 
+          if(++repskip > 4 && player.getFilePos()-player.inBufferFilled() < player.sd_max-step) { 
+            if(repskip & 1) player.SDSeekTo(config.getMode()==PM_SDCARD ? 5:3);  
+            reptim = 0; 
+          } else reptim = millis();
           break;
         }
     }
