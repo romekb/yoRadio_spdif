@@ -14,7 +14,7 @@ uint8_t activeTolerance = 28;
 constexpr uint16_t MARK_EXCESS = 50;
 constexpr uint16_t MAX_DUR = 32767;
 constexpr uint16_t MAX_FRAME_DURATIONS = 512;
-constexpr uint8_t FRAME_POOL_SIZE = 4;
+constexpr uint8_t FRAME_POOL_SIZE = 2;
 
 bool match(uint32_t got, uint32_t want, uint8_t tol = 0) {
   if (!got || !want) return false;
