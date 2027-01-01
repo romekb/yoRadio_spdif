@@ -14,6 +14,7 @@ uint8_t activeTolerance = 28;
 constexpr uint16_t MARK_EXCESS = 50;
 constexpr uint16_t MAX_DUR = 32767;
 constexpr uint16_t MAX_FRAME_DURATIONS = 512;
+constexpr uint8_t FRAME_POOL_SIZE = 4;
 
 bool match(uint32_t got, uint32_t want, uint8_t tol = 0) {
   if (!got || !want) return false;
@@ -204,8 +205,18 @@ bool IRrecv::enableIRIn(bool pullup) {
       heap_caps_malloc((max_symbols_ + 1) * sizeof(rmt_symbol_word_t),
                        MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
   if (!symbols_) { rmt_del_channel(channel_); channel_ = nullptr; return false; }
-  queue_ = xQueueCreate(4, sizeof(Frame));
-  if (!queue_) { disableIRIn(); return false; }
+  frame_pool_ = static_cast<Frame *>(
+      heap_caps_malloc(sizeof(Frame) * FRAME_POOL_SIZE,
+                       MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+  if (!frame_pool_) { disableIRIn(); return false; }
+
+  queue_ = xQueueCreate(FRAME_POOL_SIZE, sizeof(Frame *));
+  free_queue_ = xQueueCreate(FRAME_POOL_SIZE, sizeof(Frame *));
+  if (!queue_ || !free_queue_) { disableIRIn(); return false; }
+  for (uint8_t i = 0; i < FRAME_POOL_SIZE; ++i) {
+    Frame *frame = &frame_pool_[i];
+    xQueueSend(free_queue_, &frame, 0);
+  }
   rmt_rx_event_callbacks_t cbs = {};
   cbs.on_recv_done = onReceiveDone;
   if (rmt_rx_register_event_callbacks(channel_, &cbs, this) != ESP_OK ||
@@ -235,27 +246,34 @@ bool IRAM_ATTR IRrecv::onReceiveDone(rmt_channel_handle_t,
 }
 void IRrecv::receiveTask(void *arg) {
   IRrecv *self = static_cast<IRrecv *>(arg);
-  Frame frame;
   for (;;) {
     ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
     size_t captured = self->captured_;
-    frame.timestamp_ms = millis();
-    size_t count = (captured < self->max_symbols_) ? captured : self->max_symbols_;
-    frame.count = 0;
-    const auto *s = self->symbols_;
-    for (size_t i = 0; i < count && frame.count < MAX_FRAME_DURATIONS; ++i) {
-      uint32_t a = (static_cast<uint64_t>(s[i].duration0) * 1000000 +
-                    RX_HZ / 2) / RX_HZ;
-      uint32_t b = (static_cast<uint64_t>(s[i].duration1) * 1000000 +
-                    RX_HZ / 2) / RX_HZ;
-      if (a && frame.count < MAX_FRAME_DURATIONS) {
-        frame.duration[frame.count++] = std::min<uint32_t>(a, 65535);
+    Frame *frame = nullptr;
+    if (xQueueReceive(self->free_queue_, &frame, 0) == pdTRUE) {
+      frame->timestamp_ms = millis();
+      size_t count = (captured < self->max_symbols_) ? captured : self->max_symbols_;
+      frame->count = 0;
+      const auto *s = self->symbols_;
+      for (size_t i = 0; i < count && frame->count < MAX_FRAME_DURATIONS; ++i) {
+        uint32_t a = (static_cast<uint64_t>(s[i].duration0) * 1000000 +
+                      RX_HZ / 2) / RX_HZ;
+        uint32_t b = (static_cast<uint64_t>(s[i].duration1) * 1000000 +
+                      RX_HZ / 2) / RX_HZ;
+        if (a && frame->count < MAX_FRAME_DURATIONS) {
+          frame->duration[frame->count++] = std::min<uint32_t>(a, 65535);
+        }
+        if (b && frame->count < MAX_FRAME_DURATIONS) {
+          frame->duration[frame->count++] = std::min<uint32_t>(b, 65535);
+        }
       }
-      if (b && frame.count < MAX_FRAME_DURATIONS) {
-        frame.duration[frame.count++] = std::min<uint32_t>(b, 65535);
+      if (frame->count) {
+        if (xQueueSend(self->queue_, &frame, 0) != pdTRUE)
+          xQueueSend(self->free_queue_, &frame, 0);
+      } else {
+        xQueueSend(self->free_queue_, &frame, 0);
       }
     }
-    if (frame.count) xQueueSend(self->queue_, &frame, 0);
     self->capture_ready_ = false;
     if (!self->armReceive()) vTaskDelay(1);
   }
@@ -268,19 +286,23 @@ void IRrecv::disableIRIn() {
     channel_ = nullptr;
   }
   if (queue_) { vQueueDelete(queue_); queue_ = nullptr; }
+  if (free_queue_) { vQueueDelete(free_queue_); free_queue_ = nullptr; }
+  if (frame_pool_) { heap_caps_free(frame_pool_); frame_pool_ = nullptr; }
   if (symbols_) { heap_caps_free(symbols_); symbols_ = nullptr; }
   enabled_ = false;
 }
 bool IRrecv::decode(decode_results *results) {
   if (!enabled_ || !results) return false;
-  Frame frame;
+  Frame *frame = nullptr;
   if (xQueueReceive(queue_, &frame, 0) != pdTRUE) return false;
   *results = decode_results{};
-  if (!decodeFrame(frame, results)) return false;
+  const bool decoded = decodeFrame(*frame, results);
+  const uint32_t now = frame->timestamp_ms;
+  xQueueSend(free_queue_, &frame, 0);
+  if (!decoded) return false;
 
   // A single NEC repeat frame can arrive immediately after a short tap.
   // Confirm a hold only after a second consecutive NEC repeat frame.
-  const uint32_t now = frame.timestamp_ms;
   constexpr uint64_t REPEAT_VALUE = 0x1000000000000000ULL;
   if (results->repeat) {
     if (results->decode_type == IRdecode_type_t::NEC) {
