@@ -15,7 +15,7 @@ return true;
       p < n && mark(d[p++], 512) && p < n && space(d[p++], 4438) &&
       pulseDistance(d, n, p, 20, 0, 0, 512, 1468, 490, lo)) {
     r->decode_type = "SAMSUNG36"; r->value = (hi << 20) | lo;
-    r->bits = 36; r->address = hi; r->command = lo;
+    r->bits = 36;
     return true;
   }
   return false;
